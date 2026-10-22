@@ -1,0 +1,8 @@
+{
+  "schedule": "*/5 * * * *",
+  "limit": 500,
+  "standardMode": "TODAY",
+  "standardStartDate": "2026-10-18",
+  "standardEndDate": "2026-10-20",
+  "creditNoteMode": "CURRENT_MONTH"
+}

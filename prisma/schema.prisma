@@ -1,0 +1,86 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model CargoInvoice {
+  no_invoice                  String    @id @db.VarChar(50)
+  tanggal                     DateTime? @db.Timestamp(6)
+  smu                         String?   @db.VarChar(50)
+  kdairline                   String?   @db.VarChar(20)
+  flight_number               String?   @db.VarChar(30)
+  dom_int                     String?   @db.VarChar(10)
+  inc_out                     String?   @db.VarChar(10)
+  asal                        String?   @db.VarChar(20)
+  tujuan                      String?   @db.VarChar(20)
+  jenis_kargo                 String?   @db.VarChar(150)
+  tarif_kargo                 Decimal   @default(0) @db.Decimal(18, 2)
+  koli                        Decimal   @default(0) @db.Decimal(14, 2)
+  berat                       Decimal   @default(0) @db.Decimal(18, 2)
+  volume                      Decimal?  @db.Decimal(18, 2)
+  jml_hari                    Int       @default(0)
+  cargo_chg                   Decimal   @default(0) @db.Decimal(18, 2)
+  kade                        Decimal   @default(0) @db.Decimal(18, 2)
+  total_pendapatan_tanpa_ppn  Decimal   @default(0) @db.Decimal(18, 2)
+  total_pendapatan_dengan_ppn Decimal   @default(0) @db.Decimal(18, 2)
+  pjt_handling_fee            Decimal   @default(0) @db.Decimal(18, 2)
+  rush_handling_fee           Decimal   @default(0) @db.Decimal(18, 2)
+  rush_service_fee            Decimal   @default(0) @db.Decimal(18, 2)
+  transhipment_fee            Decimal   @default(0) @db.Decimal(18, 2)
+  administration_fee          Decimal   @default(0) @db.Decimal(18, 2)
+  documents_fee               Decimal   @default(0) @db.Decimal(18, 2)
+  pecah_pu_fee                Decimal   @default(0) @db.Decimal(18, 2)
+  cool_cold_storage_fee       Decimal   @default(0) @db.Decimal(18, 2)
+  strong_room_fee             Decimal   @default(0) @db.Decimal(18, 2)
+  ac_room_fee                 Decimal   @default(0) @db.Decimal(18, 2)
+  dg_room_fee                 Decimal   @default(0) @db.Decimal(18, 2)
+  avi_room_fee                Decimal   @default(0) @db.Decimal(18, 2)
+  dangerous_good_check_fee    Decimal   @default(0) @db.Decimal(18, 2)
+  discount_fee                Decimal   @default(0) @db.Decimal(18, 2)
+  rksp_fee                    Decimal   @default(0) @db.Decimal(18, 2)
+  hawb                        String?   @db.VarChar(50)
+  hawb_fee                    Decimal   @default(0) @db.Decimal(18, 2)
+  hawb_mawb_fee               Decimal   @default(0) @db.Decimal(18, 2)
+  csc_fee                     Decimal   @default(0) @db.Decimal(18, 2)
+  envirotainer_elec_fee       Decimal   @default(0) @db.Decimal(18, 2)
+  additional_costs            Decimal   @default(0) @db.Decimal(18, 2)
+  nawb_fee                    Decimal   @default(0) @db.Decimal(18, 2)
+  barcode_fee                 Decimal   @default(0) @db.Decimal(18, 2)
+  cargo_development_fee       Decimal   @default(0) @db.Decimal(18, 2)
+  dutiable_shipment_fee       Decimal   @default(0) @db.Decimal(18, 2)
+  fhl_fee                     Decimal   @default(0) @db.Decimal(18, 2)
+  fwb_fee                     Decimal   @default(0) @db.Decimal(18, 2)
+  cargo_inspection_report_fee Decimal   @default(0) @db.Decimal(18, 2)
+  materai_fee                 Decimal   @default(0) @db.Decimal(18, 2)
+  ppn_fee                     Decimal   @default(0) @db.Decimal(18, 2)
+  status                      String    @default("N") @db.VarChar(10)
+  invoice_type                String    @default("STANDARD") @db.VarChar(20)
+  created_at                  DateTime  @default(now()) @db.Timestamp(6)
+  updated_at                  DateTime  @default(now()) @updatedAt @db.Timestamp(6)
+
+  @@index([tanggal])
+  @@index([status])
+  @@index([invoice_type])
+  @@index([smu])
+  @@index([kdairline])
+  @@map("cargo_invoices")
+}
+
+model CargoSyncLog {
+  id                Int      @id @default(autoincrement())
+  trigger_type      String   @db.VarChar(20)
+  total_fetched     Int      @default(0)
+  standard_count    Int      @default(0)
+  credit_note_count Int      @default(0)
+  inserted_count    Int      @default(0)
+  skipped_count     Int      @default(0)
+  duration_ms       Int      @default(0)
+  status            String   @default("SUCCESS") @db.VarChar(20)
+  error_message     String?  @db.Text
+  created_at        DateTime @default(now()) @db.Timestamp(6)
+
+  @@map("cargo_sync_logs")
+}
