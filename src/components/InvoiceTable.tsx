@@ -16,6 +16,11 @@ import {
   FileMinus,
   Clock,
   Calendar,
+  Send,
+  CheckCircle2,
+  Loader2,
+  X,
+  ArrowRight,
 } from "lucide-react";
 
 interface InvoiceTableProps {
@@ -27,6 +32,13 @@ interface InvoiceTableProps {
     limit: number;
     totalPages: number;
   };
+  stats?: {
+    totalInvoices?: number;
+    standardCount?: number;
+    creditNoteCount?: number;
+    pendingNCount?: number;
+    processedYCount?: number;
+  } | null;
   onPageChange: (newPage: number) => void;
   onFilterChange: (filters: {
     search?: string;
@@ -37,6 +49,7 @@ interface InvoiceTableProps {
     endDate?: string;
   }) => void;
   onSelectInvoice: (invoice: CargoInvoice) => void;
+  onRefresh?: () => void;
 }
 
 function formatRupiah(val: number | null | undefined): string {
@@ -45,11 +58,14 @@ function formatRupiah(val: number | null | undefined): string {
   const isNeg = num < 0;
   const abs = Math.abs(num);
   const formatted = new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
     maximumFractionDigits: 0,
   }).format(abs);
-  return isNeg ? `-${formatted}` : formatted;
+  return isNeg ? `-Rp ${formatted}` : `Rp ${formatted}`;
+}
+
+function formatNumber(val: number | null | undefined): string {
+  if (val === null || val === undefined || isNaN(Number(val))) return "0";
+  return new Intl.NumberFormat("id-ID").format(Number(val));
 }
 
 function formatDate(val: string | Date | null | undefined): string {
@@ -78,9 +94,11 @@ export function InvoiceTable({
   invoices,
   loading,
   pagination,
+  stats,
   onPageChange,
   onFilterChange,
   onSelectInvoice,
+  onRefresh,
 }: InvoiceTableProps) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -88,8 +106,165 @@ export function InvoiceTable({
   const [selectedDate, setSelectedDate] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Selection State (Multi-select)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+
+  // Posting State & Feedback
+  const [isPosting, setIsPosting] = useState(false);
+  const [postNotification, setPostNotification] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // Split search keywords by comma for UI count badge
+  const searchKeywords = search
+    .split(/[,;\n]+/)
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0);
+
+  // Selection calculations
+  const isAllSelected =
+    invoices.length > 0 && invoices.every((inv) => selectedIds.has(inv.no_invoice));
+  const isSomeSelected =
+    invoices.some((inv) => selectedIds.has(inv.no_invoice)) && !isAllSelected;
+
+  const handleToggleSelectAll = () => {
+    if (isAllSelected) {
+      // Uncheck all invoices on this page
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        invoices.forEach((inv) => next.delete(inv.no_invoice));
+        return next;
+      });
+    } else {
+      // Check all invoices on this page
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        invoices.forEach((inv) => next.add(inv.no_invoice));
+        return next;
+      });
+    }
+  };
+
+  const handleToggleSelectOne = (noInvoice: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(noInvoice)) {
+        next.delete(noInvoice);
+      } else {
+        next.add(noInvoice);
+      }
+      return next;
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleCopySelectedInvoices = () => {
+    const arr = Array.from(selectedIds);
+    if (arr.length === 0) return;
+    navigator.clipboard.writeText(arr.join(", "));
+    setCopyFeedback(`${arr.length} No. Invoice disalin!`);
+    setTimeout(() => setCopyFeedback(null), 2000);
+  };
+
+  const handleCopySelectedSMU = () => {
+    const selectedInvs = invoices.filter((inv) => selectedIds.has(inv.no_invoice));
+    const smus = selectedInvs.map((inv) => inv.smu).filter(Boolean);
+    if (smus.length === 0) return;
+    navigator.clipboard.writeText(smus.join(", "));
+    setCopyFeedback(`${smus.length} SMU disalin!`);
+    setTimeout(() => setCopyFeedback(null), 2000);
+  };
+
+  // Selected revenue sum (for selected invoices on current page)
+  const selectedRevenueSum = invoices
+    .filter((inv) => selectedIds.has(inv.no_invoice))
+    .reduce((acc, inv) => acc + (inv.total_pendapatan_tanpa_ppn || 0), 0);
+
+  // POST multiple selected invoices (change status N -> Y)
+  const handlePostSelected = async () => {
+    const arr = Array.from(selectedIds);
+    if (arr.length === 0) return;
+
+    setIsPosting(true);
+    setPostNotification(null);
+    try {
+      const res = await fetch("/api/invoices/post", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceNumbers: arr, status: "Y" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPostNotification({
+          type: "success",
+          text: `Berhasil mem-post ${data.updatedCount} invoice! Status berubah menjadi 'Y'.`,
+        });
+        setSelectedIds(new Set());
+        if (onRefresh) onRefresh();
+      } else {
+        setPostNotification({
+          type: "error",
+          text: data.error || "Gagal memproses post invoice.",
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setPostNotification({
+        type: "error",
+        text: `Error saat mem-post invoice: ${msg}`,
+      });
+    } finally {
+      setIsPosting(false);
+      setTimeout(() => {
+        setPostNotification((prev) => (prev?.type === "success" ? null : prev));
+      }, 5000);
+    }
+  };
+
+  // POST single invoice (change status N -> Y)
+  const handlePostSingle = async (noInvoice: string) => {
+    setIsPosting(true);
+    setPostNotification(null);
+    try {
+      const res = await fetch("/api/invoices/post", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceNumbers: [noInvoice], status: "Y" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPostNotification({
+          type: "success",
+          text: `Invoice ${noInvoice} berhasil di-post (status berubah menjadi 'Y')!`,
+        });
+        if (onRefresh) onRefresh();
+      } else {
+        setPostNotification({
+          type: "error",
+          text: data.error || "Gagal memproses post invoice.",
+        });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setPostNotification({
+        type: "error",
+        text: `Error: ${msg}`,
+      });
+    } finally {
+      setIsPosting(false);
+      setTimeout(() => {
+        setPostNotification((prev) => (prev?.type === "success" ? null : prev));
+      }, 5000);
+    }
+  };
+
   // Tab switching helper
-  const handleTabChange = (type: "ALL" | "STANDARD" | "CREDIT_NOTE" | "PENDING_N") => {
+  const handleTabChange = (type: "ALL" | "STANDARD" | "CREDIT_NOTE" | "PENDING_N" | "POSTED_Y") => {
     let nextType = "ALL";
     let nextStatus = "ALL";
 
@@ -99,6 +274,8 @@ export function InvoiceTable({
       nextType = "CREDIT_NOTE";
     } else if (type === "PENDING_N") {
       nextStatus = "N";
+    } else if (type === "POSTED_Y") {
+      nextStatus = "Y";
     }
 
     setInvoiceType(nextType);
@@ -164,28 +341,41 @@ export function InvoiceTable({
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-sm">
       {/* Top Filter Tabs */}
-      <div className="px-4 sm:px-6 pt-3 pb-0 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="px-4 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {[
-            { id: "ALL", label: "Semua Invoice", icon: Layers, active: invoiceType === "ALL" && status === "ALL" },
-            { id: "STANDARD", label: "Standar", icon: FileCheck, active: invoiceType === "STANDARD" },
-            { id: "CREDIT_NOTE", label: "Credit Note", icon: FileMinus, active: invoiceType === "CREDIT_NOTE" },
-            { id: "PENDING_N", label: "Status Pending (N)", icon: Clock, active: status === "N" },
+            { id: "ALL", label: "Semua", count: stats?.totalInvoices, icon: Layers, active: invoiceType === "ALL" && status === "ALL" },
+            { id: "STANDARD", label: "Standar", count: stats?.standardCount, icon: FileCheck, active: invoiceType === "STANDARD" },
+            { id: "CREDIT_NOTE", label: "Credit Note", count: stats?.creditNoteCount, icon: FileMinus, active: invoiceType === "CREDIT_NOTE" },
+            { id: "PENDING_N", label: "Pending (N)", count: stats?.pendingNCount, icon: Clock, active: status === "N" },
+            { id: "POSTED_Y", label: "Terposting (Y)", count: stats?.processedYCount, icon: CheckCircle2, active: status === "Y" },
           ].map((tab) => {
             const Icon = tab.icon;
+            const countVal = tab.count !== undefined && tab.count !== null ? formatNumber(tab.count) : null;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id as any)}
-                className={`flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm transition-all border-b-2 cursor-pointer ${
+                className={`flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap ${
                   tab.active
-                    ? "border-blue-500 text-white font-bold"
-                    : "border-transparent text-slate-300 hover:text-white font-medium"
+                    ? "bg-blue-600 text-white font-bold shadow-sm shadow-blue-600/30"
+                    : "text-slate-300 hover:text-white hover:bg-slate-800/80 font-medium"
                 }`}
               >
-                <Icon className={`h-4 w-4 ${tab.active ? "text-blue-400" : "text-slate-400"}`} />
+                <Icon className={`h-4 w-4 ${tab.active ? "text-white" : "text-slate-400"}`} />
                 <span>{tab.label}</span>
+                {countVal !== null && (
+                  <span
+                    className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full tabular-nums ${
+                      tab.active
+                        ? "bg-blue-800 text-blue-100"
+                        : "bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {countVal}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -194,37 +384,95 @@ export function InvoiceTable({
         {hasActiveFilters && (
           <button
             onClick={handleResetFilters}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-rose-400 transition-colors py-1 cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-rose-300 hover:text-rose-200 bg-rose-950/40 hover:bg-rose-950/80 px-2.5 py-1 rounded-md border border-rose-500/30 transition-all cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3 w-3" />
             <span>Reset Filter</span>
           </button>
         )}
       </div>
 
-      {/* Focused Toolbar: Search & Date Per Date Filter */}
+      {/* Toast / Notification Banner for Posting */}
+      {postNotification && (
+        <div
+          className={`px-4 sm:px-6 py-2.5 border-b text-xs sm:text-sm font-semibold flex items-center justify-between transition-all ${
+            postNotification.type === "success"
+              ? "bg-emerald-950/90 text-emerald-200 border-emerald-500/40"
+              : "bg-rose-950/90 text-rose-200 border-rose-500/40"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {postNotification.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            )}
+            <span>{postNotification.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPostNotification(null)}
+            className="text-slate-400 hover:text-white text-xs font-semibold px-2 py-0.5 rounded hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      {/* Focused Toolbar: Search & Date Filter */}
       <div className="p-4 border-b border-slate-800 bg-slate-900/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        {/* Search Input */}
-        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+        {/* Search Input supporting comma delimiters */}
+        <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-xl">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           <input
             type="text"
-            placeholder="Cari No Invoice, SMU, Flight, HAWB..."
+            placeholder="Cari No. Invoice, SMU, Flight (bisa pisah koma)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-20 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-medium"
+            className="w-full pl-10 pr-24 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-medium h-10"
           />
-          <button
-            type="submit"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
-          >
-            Cari
-          </button>
+
+          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  onFilterChange({
+                    search: "",
+                    status,
+                    invoiceType,
+                    date: selectedDate || undefined,
+                    startDate: selectedDate || undefined,
+                    endDate: selectedDate || undefined,
+                  });
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer mr-0.5"
+                title="Hapus kata kunci pencarian"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {searchKeywords.length > 1 && (
+              <span
+                className="hidden md:inline-flex items-center text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-950 border border-blue-500/50 text-blue-300"
+                title={`${searchKeywords.length} kata kunci terdeteksi`}
+              >
+                {searchKeywords.length} item
+              </span>
+            )}
+            <button
+              type="submit"
+              className="px-3 h-7 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all cursor-pointer shadow-sm flex items-center justify-center"
+            >
+              Cari
+            </button>
+          </div>
         </form>
 
-        {/* Date Filter (Per Date) */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+        {/* Date Filter Controls */}
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded-lg px-3 h-10">
             <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
             <input
               type="date"
@@ -238,9 +486,9 @@ export function InvoiceTable({
           <button
             type="button"
             onClick={() => handleDateSelect(getTodayDate())}
-            className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+            className={`px-3.5 h-10 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
               selectedDate === getTodayDate()
-                ? "bg-blue-600/30 text-blue-200 border-blue-500/50"
+                ? "bg-blue-600 text-white border-blue-500 shadow-sm"
                 : "bg-slate-950 border-slate-700 text-slate-200 hover:text-white hover:bg-slate-800"
             }`}
           >
@@ -251,40 +499,127 @@ export function InvoiceTable({
             <button
               type="button"
               onClick={() => handleDateSelect("")}
-              className="px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-rose-400 border border-slate-700 bg-slate-950 transition-colors cursor-pointer"
+              className="px-3 h-10 rounded-lg text-xs font-semibold text-rose-300 hover:text-white hover:bg-rose-950/60 border border-slate-700 bg-slate-950 transition-all cursor-pointer whitespace-nowrap"
               title="Tampilkan semua tanggal"
             >
-              Semua
+              Semua Tgl
             </button>
           )}
 
-          <span className="text-xs sm:text-sm text-slate-300 font-medium ml-2 hidden lg:inline">
-            Total: <strong className="text-white font-mono font-bold">{pagination.total.toLocaleString("id-ID")}</strong>
-          </span>
+          <div className="hidden xl:flex items-center gap-1.5 pl-3 border-l border-slate-800 text-xs text-slate-400 whitespace-nowrap font-medium">
+            <span>Total:</span>
+            <strong className="text-white font-mono font-bold">{pagination.total.toLocaleString("id-ID")}</strong>
+          </div>
         </div>
       </div>
+
+      {/* Batch Action Bar (Displayed when 1 or more invoices are selected) */}
+      {selectedIds.size > 0 && (
+        <div className="px-4 py-2.5 bg-blue-950/60 border-b border-blue-500/40 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-in fade-in duration-150">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5 font-bold text-white bg-blue-600 px-2.5 py-1 rounded-md text-xs shadow-sm">
+              <Check className="h-3.5 w-3.5" />
+              {selectedIds.size} Invoice Dipilih
+            </span>
+            {selectedRevenueSum !== 0 && (
+              <span className="text-xs text-slate-200 font-medium hidden md:inline">
+                Subtotal Terpilih: <strong className="text-emerald-300 font-mono font-bold">{formatRupiah(selectedRevenueSum)}</strong>
+              </span>
+            )}
+            {copyFeedback && (
+              <span className="text-xs font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2.5 py-0.5 rounded-full animate-in fade-in">
+                {copyFeedback}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Post Button */}
+            <button
+              type="button"
+              onClick={handlePostSelected}
+              disabled={isPosting}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs border border-emerald-400/50 shadow-md transition-all cursor-pointer"
+              title="Post invoice terpilih (Status N akan berubah menjadi Y)"
+            >
+              {isPosting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Memposting...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-3.5 w-3.5" />
+                  <span>Post ({selectedIds.size})</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopySelectedInvoices}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition-all cursor-pointer shadow-sm"
+              title="Salin nomor invoice yang dicentang (dipisahkan koma)"
+            >
+              <Copy className="h-3.5 w-3.5 text-blue-400" />
+              <span>Salin No. Invoice ({selectedIds.size})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopySelectedSMU}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition-all cursor-pointer shadow-sm"
+              title="Salin nomor SMU yang dicentang"
+            >
+              <Copy className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Salin SMU</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearSelection}
+              className="px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-slate-800 font-medium text-xs transition-colors cursor-pointer"
+            >
+              Batal Pilih
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm text-slate-200">
-          <thead className="bg-slate-950 uppercase text-xs tracking-wider font-extrabold text-slate-100 border-b border-slate-800 select-none">
+          <thead className="bg-slate-950 uppercase text-[11px] tracking-wider font-bold text-slate-400 border-b border-slate-800 select-none">
             <tr>
-              <th className="py-3.5 px-4 font-bold text-slate-100">No. Invoice</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100">Tanggal</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100">SMU / AWB</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100">Maskapai / Flight</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100 text-center">Rute</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100 text-right">Koli / Berat</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100 text-right">Total Net (Tanpa PPN)</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100 text-center">Tipe</th>
-              <th className="py-3.5 px-3 font-bold text-slate-100 text-center">Status</th>
-              <th className="py-3.5 px-4 font-bold text-slate-100 text-center">Aksi</th>
+              {/* Select All Checkbox */}
+              <th className="py-3 px-3.5 w-10 text-center">
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = isSomeSelected;
+                  }}
+                  onChange={handleToggleSelectAll}
+                  className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500 focus:ring-offset-slate-950 cursor-pointer accent-blue-600"
+                  title={isAllSelected ? "Batal pilih semua di halaman ini" : "Pilih semua di halaman ini"}
+                />
+              </th>
+              <th className="py-3 px-4 whitespace-nowrap">No. Invoice</th>
+              <th className="py-3 px-3 whitespace-nowrap">Tanggal</th>
+              <th className="py-3 px-3 whitespace-nowrap">SMU / AWB</th>
+              <th className="py-3 px-3 whitespace-nowrap">Maskapai / Flight</th>
+              <th className="py-3 px-3 text-center whitespace-nowrap">Rute</th>
+              <th className="py-3 px-3 text-right whitespace-nowrap">Koli / Berat</th>
+              <th className="py-3 px-3 text-right whitespace-nowrap">Total Net</th>
+              <th className="py-3 px-3 text-center whitespace-nowrap">Tipe</th>
+              <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
+              <th className="py-3 px-4 text-right whitespace-nowrap">Aksi</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800">
+          <tbody className="divide-y divide-slate-800/80">
             {loading ? (
               <tr>
-                <td colSpan={10} className="py-16 text-center text-slate-200">
+                <td colSpan={11} className="py-16 text-center text-slate-200">
                   <div className="flex flex-col items-center justify-center gap-2.5">
                     <div className="h-7 w-7 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
                     <span className="text-sm font-semibold text-slate-200">Memuat data invoice...</span>
@@ -293,14 +628,14 @@ export function InvoiceTable({
               </tr>
             ) : invoices.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-16 text-center text-slate-200">
+                <td colSpan={11} className="py-16 text-center text-slate-200">
                   <div className="max-w-xs mx-auto flex flex-col items-center gap-2">
                     <AlertCircle className="h-8 w-8 text-slate-400" />
                     <span className="font-bold text-white text-base">Tidak ada data invoice ditemukan</span>
-                    <span className="text-xs sm:text-sm text-slate-300">
+                    <span className="text-xs sm:text-sm text-slate-400">
                       {selectedDate
                         ? `Tidak ada transaksi invoice pada tanggal ${selectedDate}.`
-                        : "Coba sesuaikan kata kunci pencarian atau tarik data baru dari Oracle."}
+                        : "Coba sesuaikan kata kunci pencarian atau ganti filter aktif."}
                     </span>
                   </div>
                 </td>
@@ -309,17 +644,41 @@ export function InvoiceTable({
               invoices.map((inv) => {
                 const isCN = inv.invoice_type === "CREDIT_NOTE";
                 const isPendingN = inv.status === "N";
+                const isSelected = selectedIds.has(inv.no_invoice);
+                const netAmount = Number(inv.total_pendapatan_tanpa_ppn || 0);
+                const isZeroNet = netAmount === 0;
+                const koliNum = Number(inv.koli || 0);
+                const beratNum = Number(inv.berat || 0);
+                const isZeroShipment = koliNum === 0 && beratNum === 0;
 
                 return (
                   <tr
                     key={inv.no_invoice}
-                    className="hover:bg-slate-800/80 transition-colors group cursor-pointer"
+                    className={`transition-colors group cursor-pointer ${
+                      isSelected
+                        ? "bg-blue-950/40 hover:bg-blue-950/60 border-l-4 border-l-blue-500"
+                        : "hover:bg-slate-800/70"
+                    }`}
                     onClick={() => onSelectInvoice(inv)}
                   >
+                    {/* Checkbox Select Satu-Satu */}
+                    <td
+                      className="py-3 px-3.5 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => handleToggleSelectOne(inv.no_invoice)}
+                        className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500 focus:ring-offset-slate-950 cursor-pointer accent-blue-600"
+                        title={isSelected ? "Batal pilih invoice ini" : "Pilih invoice ini"}
+                      />
+                    </td>
+
                     {/* No Invoice */}
-                    <td className="py-3.5 px-4 font-mono font-bold text-sm">
-                      <div className="flex items-center gap-2">
-                        <span className={isCN ? "text-rose-300 font-extrabold" : "text-white"}>
+                    <td className="py-3 px-4 font-mono font-bold text-xs sm:text-sm whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`tracking-tight ${isCN ? "text-rose-300 font-extrabold" : "text-white"}`}>
                           {inv.no_invoice}
                         </span>
                         <button
@@ -328,7 +687,7 @@ export function InvoiceTable({
                             e.stopPropagation();
                             copyNoInvoice(inv.no_invoice);
                           }}
-                          className="text-slate-400 hover:text-white p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="text-slate-500 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer"
                           title="Salin No Invoice"
                         >
                           {copiedId === inv.no_invoice ? (
@@ -341,21 +700,23 @@ export function InvoiceTable({
                     </td>
 
                     {/* Tanggal */}
-                    <td className="py-3.5 px-3 text-slate-100 text-xs sm:text-sm font-medium whitespace-nowrap">
+                    <td className="py-3 px-3 text-slate-300 text-xs font-medium whitespace-nowrap">
                       {formatDate(inv.tanggal)}
                     </td>
 
                     {/* SMU */}
-                    <td className="py-3.5 px-3 font-mono text-xs sm:text-sm font-semibold text-slate-100">
-                      {inv.smu || "-"}
+                    <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-300 whitespace-nowrap tracking-wide">
+                      {inv.smu || <span className="text-slate-600">-</span>}
                     </td>
 
                     {/* Airline & Flight */}
-                    <td className="py-3.5 px-3 text-sm">
+                    <td className="py-3 px-3 text-xs whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-white">{inv.kdairline || "-"}</span>
+                        <span className="font-bold text-white bg-slate-800/80 px-1.5 py-0.5 rounded border border-slate-700/60 tracking-wider">
+                          {inv.kdairline || "-"}
+                        </span>
                         {inv.flight_number && (
-                          <span className="text-slate-200 bg-slate-800 px-1.5 py-0.5 rounded font-mono font-medium text-xs">
+                          <span className="text-slate-300 font-mono font-medium text-[11px]">
                             {inv.flight_number}
                           </span>
                         )}
@@ -363,35 +724,49 @@ export function InvoiceTable({
                     </td>
 
                     {/* Rute (Ori - Des) */}
-                    <td className="py-3.5 px-3 text-center text-xs">
-                      <span className="font-mono text-slate-100 font-semibold bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                        {inv.asal || "?"} → {inv.tujuan || "?"}
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-slate-200 font-bold bg-slate-800/90 px-2 py-0.5 rounded border border-slate-700/80 text-xs">
+                        <span>{inv.asal || "?"}</span>
+                        <ArrowRight className="h-3 w-3 text-slate-400" />
+                        <span>{inv.tujuan || "?"}</span>
                       </span>
                     </td>
 
                     {/* Koli / Berat */}
-                    <td className="py-3.5 px-3 text-right font-mono text-xs sm:text-sm font-semibold text-slate-100 whitespace-nowrap">
-                      <span>{inv.koli} koli</span>
-                      <span className="text-slate-500 mx-1.5">•</span>
-                      <span>{inv.berat} kg</span>
+                    <td className="py-3 px-3 text-right text-xs whitespace-nowrap">
+                      {isZeroShipment ? (
+                        <span className="text-slate-500 font-mono text-xs">0 koli • 0 kg</span>
+                      ) : (
+                        <span className="font-medium text-slate-300 font-mono">
+                          <strong className="text-white font-bold">{formatNumber(koliNum)}</strong>
+                          <span className="text-slate-400 text-[11px] ml-0.5">koli</span>
+                          <span className="text-slate-600 mx-1.5">•</span>
+                          <strong className="text-white font-bold">{formatNumber(beratNum)}</strong>
+                          <span className="text-slate-400 text-[11px] ml-0.5">kg</span>
+                        </span>
+                      )}
                     </td>
 
                     {/* Net Revenue */}
                     <td
-                      className={`py-3.5 px-3 text-right font-mono font-extrabold text-sm sm:text-base whitespace-nowrap ${
-                        isCN ? "text-rose-400" : "text-emerald-300"
+                      className={`py-3 px-3 text-right font-mono text-sm whitespace-nowrap tabular-nums ${
+                        isZeroNet
+                          ? "text-slate-500 font-medium"
+                          : isCN
+                          ? "text-rose-400 font-bold"
+                          : "text-emerald-400 font-bold"
                       }`}
                     >
                       {formatRupiah(inv.total_pendapatan_tanpa_ppn)}
                     </td>
 
                     {/* Type Badge */}
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`inline-block px-2.5 py-1 rounded-md text-xs font-bold border ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border tracking-wide ${
                           isCN
-                            ? "bg-rose-950/80 text-rose-200 border-rose-500/40"
-                            : "bg-blue-950/80 text-blue-200 border-blue-500/40"
+                            ? "bg-rose-500/15 text-rose-300 border-rose-500/40"
+                            : "bg-blue-500/15 text-blue-300 border-blue-500/40"
                         }`}
                       >
                         {isCN ? "Credit Note" : "Standar"}
@@ -399,31 +774,54 @@ export function InvoiceTable({
                     </td>
 
                     {/* Status Badge */}
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-extrabold border ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                           isPendingN
-                            ? "bg-amber-950/80 text-amber-200 border-amber-500/40"
-                            : "bg-emerald-950/80 text-emerald-200 border-emerald-500/40"
+                            ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
                         }`}
                       >
-                        {inv.status || "N"}
+                        <span className={`h-1.5 w-1.5 rounded-full ${isPendingN ? "bg-amber-400" : "bg-emerald-400"}`} />
+                        <span>{inv.status || "N"}</span>
                       </span>
                     </td>
 
                     {/* Action */}
-                    <td className="py-3.5 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectInvoice(inv);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm border border-slate-700"
-                      >
-                        <Eye className="h-3.5 w-3.5 text-blue-400 group-hover:text-white" />
-                        <span>Detail</span>
-                      </button>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-2 min-w-[140px]">
+                        {isPendingN ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePostSingle(inv.no_invoice);
+                            }}
+                            disabled={isPosting}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shadow-sm border border-emerald-400/40"
+                            title="Post invoice ini (status N -> Y)"
+                          >
+                            <Send className="h-3 w-3" />
+                            <span>Post</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/30 px-2 py-1 rounded inline-flex items-center gap-1 select-none">
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            <span>Posted</span>
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectInvoice(inv);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm border border-slate-700"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-blue-400 group-hover:text-white" />
+                          <span>Detail</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -434,40 +832,38 @@ export function InvoiceTable({
       </div>
 
       {/* Pagination Footer */}
-      <div className="px-4 py-4 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-200 font-medium">
-        <div>
-          Menampilkan baris{" "}
-          <strong className="text-white font-mono font-bold">
-            {pagination.total > 0 ? (pagination.page - 1) * pagination.limit + 1 : 0}
-          </strong>{" "}
-          s/d{" "}
-          <strong className="text-white font-mono font-bold">
-            {Math.min(pagination.page * pagination.limit, pagination.total)}
-          </strong>{" "}
-          dari <strong className="text-white font-mono font-bold">{pagination.total.toLocaleString("id-ID")}</strong> invoice
+      <div className="px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
+        <div className="flex items-center gap-2">
+          <span>Menampilkan</span>
+          <strong className="text-white font-mono font-bold bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+            {pagination.total > 0 ? (pagination.page - 1) * pagination.limit + 1 : 0} - {Math.min(pagination.page * pagination.limit, pagination.total)}
+          </strong>
+          <span>dari</span>
+          <strong className="text-white font-mono font-bold">{pagination.total.toLocaleString("id-ID")}</strong>
+          <span>invoice</span>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => onPageChange(pagination.page - 1)}
             disabled={pagination.page <= 1 || loading}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:text-white hover:bg-slate-800 text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
             <span>Sebelumnya</span>
           </button>
 
-          <span className="px-3 text-white font-mono font-extrabold text-sm">
+          <span className="font-mono font-bold text-xs text-white px-2.5 py-1 rounded bg-slate-900 border border-slate-800">
             {pagination.page} / {pagination.totalPages || 1}
           </span>
 
           <button
             onClick={() => onPageChange(pagination.page + 1)}
             disabled={pagination.page >= pagination.totalPages || loading}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 hover:text-white hover:bg-slate-800 text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:text-white hover:bg-slate-800 text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <span>Selanjutnya</span>
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

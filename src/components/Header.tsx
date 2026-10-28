@@ -42,7 +42,7 @@ export function Header({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-extrabold text-base tracking-tight text-white">
-                SIGO CARGO
+                JAGO
               </h1>
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
                 v2.0

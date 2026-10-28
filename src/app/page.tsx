@@ -178,45 +178,58 @@ export default function DashboardPage() {
           invoices={invoices}
           loading={loading}
           pagination={pagination}
+          stats={stats}
           onPageChange={handlePageChange}
           onFilterChange={handleFilterChange}
           onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+          onRefresh={() => {
+            fetchHealth();
+            fetchInvoices(pagination.page);
+          }}
         />
 
         {/* Sync History Audit Card */}
         {stats?.recentSyncLogs && stats.recentSyncLogs.length > 0 && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
-                <Activity className="h-4 w-4 text-purple-400" />
-                <span>Log Riwayat Sinkronisasi Terakhir</span>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 space-y-3.5 shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300">
+                  <Activity className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Log Sinkronisasi Terbaru</h3>
+                  <p className="text-xs text-slate-400 font-medium">Audit rekam jejak penarikan data dari Oracle ke PostgreSQL</p>
+                </div>
               </div>
-              <span className="text-xs text-slate-400 font-mono font-medium">
-                Tabel Audit: sync_logs (PostgreSQL)
+              <span className="hidden sm:inline-block text-xs text-slate-400 font-mono bg-slate-950 px-2.5 py-1 rounded-md border border-slate-800">
+                tabel: sync_logs
               </span>
             </div>
 
-            <div className="divide-y divide-slate-800/80 text-xs sm:text-sm">
+            <div className="divide-y divide-slate-800/60 text-xs">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {stats.recentSyncLogs.map((log: any, idx: number) => (
-                <div key={idx} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 flex-wrap">
+                <div key={idx} className="py-2.5 sm:py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-slate-800/30 rounded-lg px-2 -mx-2 transition-colors">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span
-                      className={`px-2 py-0.5 rounded text-xs font-bold border ${
+                      className={`px-2 py-0.5 rounded text-[11px] font-bold border tracking-wide ${
                         log.status === "SUCCESS"
-                          ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
-                          : "bg-rose-950/80 text-rose-300 border-rose-500/40"
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                          : "bg-rose-500/15 text-rose-300 border-rose-500/40"
                       }`}
                     >
                       {log.status}
                     </span>
-                    <span className="font-mono text-purple-300 text-xs font-semibold">
+                    <span className="font-mono text-purple-300 text-xs font-semibold bg-purple-500/10 border border-purple-500/30 px-2 py-0.5 rounded">
                       {log.trigger_type}
                     </span>
-                    <span className="text-slate-200 text-xs">
-                      Ditarik: <strong className="text-white font-mono font-bold">{log.total_fetched}</strong> ({log.standard_count} Std / {log.credit_note_count} CN)
+                    <span className="text-slate-300 text-xs font-medium">
+                      Total Ditarik: <strong className="text-white font-mono font-bold">{Number(log.total_fetched).toLocaleString("id-ID")}</strong>
+                      <span className="text-slate-400 text-[11px] ml-1">
+                        ({log.standard_count} Std • {log.credit_note_count} CN)
+                      </span>
                     </span>
-                    <span className="text-emerald-400 text-xs font-mono font-bold">
+                    <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-mono font-bold">
                       +{log.inserted_count} baru
                     </span>
                     <span className="text-slate-400 text-xs font-medium">
@@ -224,11 +237,20 @@ export default function DashboardPage() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
+                  <div className="flex items-center gap-2 text-xs text-slate-400 font-mono shrink-0">
                     <Clock className="h-3.5 w-3.5 text-slate-400" />
                     <span className="text-slate-300">{log.duration_ms}ms</span>
-                    <span>•</span>
-                    <span className="text-slate-200">{new Date(log.created_at).toLocaleString("id-ID")}</span>
+                    <span className="text-slate-600">•</span>
+                    <span className="text-slate-300">
+                      {new Date(log.created_at).toLocaleString("id-ID", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
+                      })}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -241,6 +263,10 @@ export default function DashboardPage() {
       <InvoiceDetailModal
         invoice={selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
+        onPostSuccess={() => {
+          fetchHealth();
+          fetchInvoices(pagination.page);
+        }}
       />
 
       <SyncModal

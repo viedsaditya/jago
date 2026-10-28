@@ -15,7 +15,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SIGO 2.0 - Cargo Invoice Hub & Automated Sync",
+  title: "JAGO - Cargo Invoice Hub & Automated Sync",
   description: "Automated Oracle to PostgreSQL sync engine and cargo invoice dashboard for airport warehouse operations",
 };
 

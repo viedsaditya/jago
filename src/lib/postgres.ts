@@ -231,42 +231,60 @@ export interface InvoiceFilterOptions {
 }
 
 /**
- * Query invoices stored in PostgreSQL using Prisma ORM
+ * Helper to build Prisma CargoInvoice where clause based on filter options
  */
-export async function getPostgresInvoices(options?: InvoiceFilterOptions) {
-  await initPostgresTable();
-
+export function buildInvoiceWhereClause(options?: InvoiceFilterOptions): Prisma.CargoInvoiceWhereInput {
   const where: Prisma.CargoInvoiceWhereInput = {};
 
-  if (options?.search) {
-    const s = options.search;
-    where.OR = [
-      { no_invoice: { contains: s, mode: "insensitive" } },
-      { smu: { contains: s, mode: "insensitive" } },
-      { kdairline: { contains: s, mode: "insensitive" } },
-      { flight_number: { contains: s, mode: "insensitive" } },
-      { hawb: { contains: s, mode: "insensitive" } },
-    ];
+  if (!options) return where;
+
+  if (options.search) {
+    const rawSearch = options.search;
+    // Split by comma, semicolon, or newline to support multi-item search
+    const tokens = rawSearch
+      .split(/[,;\n]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
+
+    if (tokens.length === 1) {
+      const s = tokens[0];
+      where.OR = [
+        { no_invoice: { contains: s, mode: "insensitive" } },
+        { smu: { contains: s, mode: "insensitive" } },
+        { kdairline: { contains: s, mode: "insensitive" } },
+        { flight_number: { contains: s, mode: "insensitive" } },
+        { hawb: { contains: s, mode: "insensitive" } },
+      ];
+    } else if (tokens.length > 1) {
+      // Multiple items separated by comma: match ANY of the items across the fields
+      where.OR = tokens.flatMap((token) => [
+        { no_invoice: { contains: token, mode: "insensitive" } },
+        { smu: { contains: token, mode: "insensitive" } },
+        { kdairline: { contains: token, mode: "insensitive" } },
+        { flight_number: { contains: token, mode: "insensitive" } },
+        { hawb: { contains: token, mode: "insensitive" } },
+      ]);
+    }
   }
 
-  if (options?.status && options.status !== "ALL") {
+  if (options.status && options.status !== "ALL") {
     where.status = options.status;
   }
 
-  if (options?.invoiceType && options.invoiceType !== "ALL") {
+  if (options.invoiceType && options.invoiceType !== "ALL") {
     where.invoice_type = options.invoiceType;
   }
 
-  if (options?.domInt && options.domInt !== "ALL") {
+  if (options.domInt && options.domInt !== "ALL") {
     where.dom_int = options.domInt;
   }
 
-  if (options?.incOut && options.incOut !== "ALL") {
+  if (options.incOut && options.incOut !== "ALL") {
     where.inc_out = options.incOut;
   }
 
-  const sDate = options?.date || options?.startDate;
-  const eDate = options?.date || options?.endDate;
+  const sDate = options.date || options.startDate;
+  const eDate = options.date || options.endDate;
 
   if (sDate || eDate) {
     where.tanggal = {};
@@ -281,6 +299,17 @@ export async function getPostgresInvoices(options?: InvoiceFilterOptions) {
       where.tanggal.lt = end;
     }
   }
+
+  return where;
+}
+
+/**
+ * Query invoices stored in PostgreSQL using Prisma ORM
+ */
+export async function getPostgresInvoices(options?: InvoiceFilterOptions) {
+  await initPostgresTable();
+
+  const where = buildInvoiceWhereClause(options);
 
   const page = Math.max(1, options?.page || 1);
   const limit = Math.max(1, Math.min(100, options?.limit || 20));
@@ -365,10 +394,60 @@ export async function getPostgresInvoices(options?: InvoiceFilterOptions) {
 }
 
 /**
- * Get comprehensive statistics from PostgreSQL using Prisma ORM
+ * Update the status of one or more invoices in PostgreSQL (e.g. from 'N' to 'Y' when posted)
  */
-export async function getPostgresStats() {
+export async function updatePostgresInvoiceStatus(
+  invoiceNumbers: string[],
+  newStatus: string = "Y"
+): Promise<{ updatedCount: number; invoiceNumbers: string[] }> {
   await initPostgresTable();
+
+  if (!invoiceNumbers || invoiceNumbers.length === 0) {
+    return { updatedCount: 0, invoiceNumbers: [] };
+  }
+
+  const result = await prisma.cargoInvoice.updateMany({
+    where: {
+      no_invoice: { in: invoiceNumbers },
+    },
+    data: {
+      status: newStatus,
+      updated_at: new Date(),
+    },
+  });
+
+  return {
+    updatedCount: result.count,
+    invoiceNumbers,
+  };
+}
+
+/**
+ * Get comprehensive statistics from PostgreSQL using Prisma ORM, matching active filters
+ */
+export async function getPostgresStats(options?: InvoiceFilterOptions) {
+  await initPostgresTable();
+
+  const isFiltered = Boolean(
+    (options?.search && options.search.trim() !== "") ||
+    (options?.date && options.date !== "") ||
+    (options?.startDate && options.startDate !== "") ||
+    (options?.endDate && options.endDate !== "") ||
+    (options?.status && options.status !== "ALL") ||
+    (options?.invoiceType && options.invoiceType !== "ALL") ||
+    (options?.domInt && options.domInt !== "ALL") ||
+    (options?.incOut && options.incOut !== "ALL")
+  );
+
+  const where = buildInvoiceWhereClause(options);
+
+  // Where without invoice_type filter for breakdown cards
+  const whereWithoutType = { ...where };
+  delete whereWithoutType.invoice_type;
+
+  // Where without status filter for breakdown cards
+  const whereWithoutStatus = { ...where };
+  delete whereWithoutStatus.status;
 
   const [
     totalInvoices,
@@ -379,12 +458,13 @@ export async function getPostgresStats() {
     aggregations,
     recentSyncLogs,
   ] = await Promise.all([
-    prisma.cargoInvoice.count(),
-    prisma.cargoInvoice.count({ where: { status: "N" } }),
-    prisma.cargoInvoice.count({ where: { status: "Y" } }),
-    prisma.cargoInvoice.count({ where: { invoice_type: "STANDARD" } }),
-    prisma.cargoInvoice.count({ where: { invoice_type: "CREDIT_NOTE" } }),
+    prisma.cargoInvoice.count({ where }),
+    prisma.cargoInvoice.count({ where: { ...whereWithoutStatus, status: "N" } }),
+    prisma.cargoInvoice.count({ where: { ...whereWithoutStatus, status: "Y" } }),
+    prisma.cargoInvoice.count({ where: { ...whereWithoutType, invoice_type: "STANDARD" } }),
+    prisma.cargoInvoice.count({ where: { ...whereWithoutType, invoice_type: "CREDIT_NOTE" } }),
     prisma.cargoInvoice.aggregate({
+      where,
       _sum: {
         total_pendapatan_tanpa_ppn: true,
         total_pendapatan_dengan_ppn: true,
@@ -403,6 +483,7 @@ export async function getPostgresStats() {
   ]);
 
   return {
+    isFiltered,
     totalInvoices,
     pendingNCount,
     processedYCount,
