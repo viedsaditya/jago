@@ -154,10 +154,10 @@ export default function DashboardPage() {
               <Database className="h-5 w-5 text-amber-400 shrink-0" />
               <div>
                 <strong className="font-semibold block text-amber-300">
-                  Konfigurasi Koneksi PostgreSQL
+                  PostgreSQL Connection Notice
                 </strong>
                 <span className="text-slate-400 text-[11px]">
-                  Database Oracle terhubung ke <code>192.168.4.71:1521/cosdbcgk</code>. Pastikan konfigurasi PostgreSQL di <code>.env</code> sudah sesuai.
+                  Oracle connection configured for <code>192.168.4.71:1521/cosdbcgk</code>. Please ensure PostgreSQL credentials in <code>.env</code> are correct.
                 </span>
               </div>
             </div>
@@ -168,7 +168,7 @@ export default function DashboardPage() {
               }}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs self-start sm:self-center transition-all cursor-pointer whitespace-nowrap"
             >
-              Cek Ulang Koneksi
+              Re-check Connection
             </button>
           </div>
         )}
@@ -197,12 +197,12 @@ export default function DashboardPage() {
                   <Activity className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Log Sinkronisasi Terbaru</h3>
-                  <p className="text-xs text-slate-400 font-medium">Audit rekam jejak penarikan data dari Oracle ke PostgreSQL</p>
+                  <h3 className="text-sm font-bold text-white">Recent Sync Logs</h3>
+                  <p className="text-xs text-slate-400 font-medium">Audit history of data synchronization from Oracle to PostgreSQL</p>
                 </div>
               </div>
               <span className="hidden sm:inline-block text-xs text-slate-400 font-mono bg-slate-950 px-2.5 py-1 rounded-md border border-slate-800">
-                tabel: sync_logs
+                table: sync_logs
               </span>
             </div>
 
@@ -224,16 +224,16 @@ export default function DashboardPage() {
                       {log.trigger_type}
                     </span>
                     <span className="text-slate-300 text-xs font-medium">
-                      Total Ditarik: <strong className="text-white font-mono font-bold">{Number(log.total_fetched).toLocaleString("id-ID")}</strong>
+                      Total Fetched: <strong className="text-white font-mono font-bold">{Number(log.total_fetched).toLocaleString("en-US")}</strong>
                       <span className="text-slate-400 text-[11px] ml-1">
                         ({log.standard_count} Std • {log.credit_note_count} CN)
                       </span>
                     </span>
                     <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-mono font-bold">
-                      +{log.inserted_count} baru
+                      +{log.inserted_count} new
                     </span>
                     <span className="text-slate-400 text-xs font-medium">
-                      ({log.skipped_count} terdaftar)
+                      ({log.skipped_count} existing)
                     </span>
                   </div>
 
@@ -242,7 +242,7 @@ export default function DashboardPage() {
                     <span className="text-slate-300">{log.duration_ms}ms</span>
                     <span className="text-slate-600">•</span>
                     <span className="text-slate-300">
-                      {new Date(log.created_at).toLocaleString("id-ID", {
+                      {new Date(log.created_at).toLocaleString("en-US", {
                         day: "2-digit",
                         month: "short",
                         year: "numeric",

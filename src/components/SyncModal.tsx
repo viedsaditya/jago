@@ -92,9 +92,9 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
               <Database className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Tarik Data dari Oracle</h3>
+              <h3 className="text-base font-bold text-white">Extract Data from Oracle</h3>
               <p className="text-xs text-slate-400">
-                Ekstrak Invoice Standar & Credit Note (CN) ke PostgreSQL
+                Sync Standard Invoices & Credit Notes (CN) into PostgreSQL
               </p>
             </div>
           </div>
@@ -120,7 +120,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
               }`}
             >
               <Layers className="h-3.5 w-3.5" />
-              <span>Filter Tanggal Terpisah (Standar & CN)</span>
+              <span>Separate Dates (Std & CN)</span>
             </button>
             <button
               type="button"
@@ -132,7 +132,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              <span>Rentang Bersama (Satu Periode)</span>
+              <span>Unified Date Range</span>
             </button>
           </div>
 
@@ -144,15 +144,15 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-cyan-300 font-bold text-xs sm:text-sm">
                     <FileText className="h-4 w-4" />
-                    <span>Filter Tanggal Invoice Standar</span>
+                    <span>Standard Invoice Date Filter</span>
                   </div>
                   <span className="text-xs text-slate-300 font-medium">
-                    Kosongkan = Hari Ini (TRUNC SYSDATE)
+                    Empty = Today (TRUNC SYSDATE)
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-200 mb-1 font-medium">Dari Tanggal:</label>
+                    <label className="block text-xs text-slate-200 mb-1 font-medium">From Date:</label>
                     <input
                       type="date"
                       value={standardStartDate}
@@ -161,7 +161,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-200 mb-1 font-medium">Sampai Tanggal:</label>
+                    <label className="block text-xs text-slate-200 mb-1 font-medium">To Date:</label>
                     <input
                       type="date"
                       value={standardEndDate}
@@ -177,15 +177,15 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-purple-300 font-bold text-xs sm:text-sm">
                     <FileMinus className="h-4 w-4" />
-                    <span>Filter Tanggal Credit Note (CN)</span>
+                    <span>Credit Note (CN) Date Filter</span>
                   </div>
                   <span className="text-xs text-slate-300 font-medium">
-                    Kosongkan = Bulan Berjalan (TRUNC MM)
+                    Empty = Current Month (TRUNC MM)
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-slate-200 mb-1 font-medium">Dari Tanggal:</label>
+                    <label className="block text-xs text-slate-200 mb-1 font-medium">From Date:</label>
                     <input
                       type="date"
                       value={creditNoteStartDate}
@@ -194,7 +194,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-200 mb-1 font-medium">Sampai Tanggal:</label>
+                    <label className="block text-xs text-slate-200 mb-1 font-medium">To Date:</label>
                     <input
                       type="date"
                       value={creditNoteEndDate}
@@ -209,11 +209,11 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
             /* Simple Date Range */
             <div className="p-4 rounded-xl border border-slate-800 bg-slate-950 space-y-2">
               <label className="block text-slate-200 font-bold text-xs sm:text-sm">
-                Rentang Tanggal Bersama (Berlaku untuk Standar & CN):
+                Unified Date Range (Applies to both Standard & CN):
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1 font-medium">Dari Tanggal:</label>
+                  <label className="block text-xs text-slate-300 mb-1 font-medium">From Date:</label>
                   <input
                     type="date"
                     value={startDate}
@@ -222,7 +222,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1 font-medium">Sampai Tanggal:</label>
+                  <label className="block text-xs text-slate-300 mb-1 font-medium">To Date:</label>
                   <input
                     type="date"
                     value={endDate}
@@ -237,18 +237,18 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
           {/* Limit Option */}
           <div>
             <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-              Batas Penarikan (Limit Rows)
+              Row Limit
             </label>
             <select
               value={limit}
               onChange={(e) => setLimit(e.target.value)}
               className="w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm focus:outline-none focus:border-blue-500 font-medium"
             >
-              <option value="100">100 Invoice Terakhir</option>
-              <option value="500">500 Invoice Terakhir - Default</option>
-              <option value="1000">1.000 Invoice Terakhir</option>
-              <option value="5000">5.000 Invoice Terakhir</option>
-              <option value="">Semua Data (Tanpa Limit)</option>
+              <option value="100">Latest 100 Invoices</option>
+              <option value="500">Latest 500 Invoices (Default)</option>
+              <option value="1000">Latest 1,000 Invoices</option>
+              <option value="5000">Latest 5,000 Invoices</option>
+              <option value="">All Records (No Limit)</option>
             </select>
           </div>
 
@@ -257,22 +257,22 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
             <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 text-xs space-y-2">
               <div className="flex items-center gap-2 font-semibold text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
-                <span>Sinkronisasi Berhasil Selesai ({result.durationMs} ms)</span>
+                <span>Synchronization Completed Successfully ({result.durationMs} ms)</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
                 <div className="bg-slate-900/60 p-2 rounded border border-emerald-500/20">
-                  <span className="text-slate-400 block">Total Ditarik dari Oracle:</span>
+                  <span className="text-slate-400 block">Total Fetched from Oracle:</span>
                   <span className="font-bold text-white text-sm">
                     {result.totalFetched} ({result.standardCount} Std / {result.creditNoteCount} CN)
                   </span>
                 </div>
                 <div className="bg-slate-900/60 p-2 rounded border border-emerald-500/20">
-                  <span className="text-slate-400 block">Hasil di PostgreSQL:</span>
+                  <span className="text-slate-400 block">PostgreSQL Results:</span>
                   <span className="font-bold text-emerald-300 text-sm">
-                    +{result.insertedCount} Baru (Status N)
+                    +{result.insertedCount} New (Status N)
                   </span>
                   <span className="text-slate-400 text-[10px] block">
-                    {result.skippedCount} dilewati (sudah ada)
+                    {result.skippedCount} skipped (already exists)
                   </span>
                 </div>
               </div>
@@ -284,7 +284,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
             <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-200 text-xs flex items-start gap-2">
               <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
               <div>
-                <span className="font-semibold block">Gagal Melakukan Sinkronisasi:</span>
+                <span className="font-semibold block">Synchronization Failed:</span>
                 <span className="text-[11px] text-rose-300 mt-0.5">{errorMsg}</span>
               </div>
             </div>
@@ -297,7 +297,7 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
             onClick={onClose}
             className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium transition-all cursor-pointer"
           >
-            Tutup
+            Close
           </button>
           <button
             onClick={handleStartSync}
@@ -307,12 +307,12 @@ export function SyncModal({ isOpen, onClose, onSyncComplete }: SyncModalProps) {
             {loading ? (
               <>
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                <span>Memproses Data Oracle...</span>
+                <span>Processing Oracle Data...</span>
               </>
             ) : (
               <>
                 <Play className="h-3.5 w-3.5" />
-                <span>Mulai Tarik Data</span>
+                <span>Start Sync</span>
               </>
             )}
           </button>

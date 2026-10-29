@@ -27,7 +27,7 @@ function formatDate(val: string | Date | null | undefined): string {
   if (!val) return "-";
   try {
     const d = new Date(val);
-    return d.toLocaleString("id-ID", {
+    return d.toLocaleString("en-US", {
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -38,7 +38,7 @@ function formatDate(val: string | Date | null | undefined): string {
 
 function formatNumber(val: number | null | undefined): string {
   if (val === null || val === undefined || isNaN(Number(val))) return "0";
-  return new Intl.NumberFormat("id-ID").format(Number(val));
+  return new Intl.NumberFormat("en-US").format(Number(val));
 }
 
 interface FieldItem {
@@ -77,7 +77,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         if (onPostSuccess) onPostSuccess();
         onClose();
       } else {
-        setPostError(data.error || "Gagal memproses post invoice.");
+        setPostError(data.error || "Failed to post invoice.");
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -97,66 +97,66 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
 
   const sections: SectionItem[] = [
     {
-      title: "1. Identitas Invoice & Status",
+      title: "1. Invoice Identity & Status",
       fields: [
-        { title: "No. Invoice", sqlKey: "NO_INVOICE", val: invoice.no_invoice, copyable: true },
-        { title: "Tanggal Transaksi", sqlKey: "TANGGAL", val: formatDate(invoice.tanggal) },
+        { title: "Invoice No.", sqlKey: "NO_INVOICE", val: invoice.no_invoice, copyable: true },
+        { title: "Transaction Date", sqlKey: "TANGGAL", val: formatDate(invoice.tanggal) },
         { title: "SMU / Air Waybill", sqlKey: "SMU", val: invoice.smu || "-", copyable: true },
         { title: "House AWB", sqlKey: "HAWB", val: invoice.hawb || "-", copyable: true },
-        { title: "Maskapai", sqlKey: "KDAIRLINE", val: invoice.kdairline || "-" },
-        { title: "Nomor Flight", sqlKey: "FLIGHT_NUMBER", val: invoice.flight_number || "-" },
-        { title: "Status Posting", sqlKey: "STATUS", val: invoice.status === "Y" ? "Y (Terposting)" : "N (Pending)", badge: true },
-        { title: "Tipe Transaksi", sqlKey: "INVOICE_TYPE", val: isCN ? "Credit Note (-)" : "Standar (+)", isCN },
+        { title: "Airline", sqlKey: "KDAIRLINE", val: invoice.kdairline || "-" },
+        { title: "Flight Number", sqlKey: "FLIGHT_NUMBER", val: invoice.flight_number || "-" },
+        { title: "Posting Status", sqlKey: "STATUS", val: invoice.status === "Y" ? "Y (Posted)" : "N (Pending)", badge: true },
+        { title: "Transaction Type", sqlKey: "INVOICE_TYPE", val: isCN ? "Credit Note (-)" : "Standard (+)", isCN },
       ],
     },
     {
-      title: "2. Data Penerbangan & Kargo",
+      title: "2. Flight & Cargo Information",
       fields: [
-        { title: "Asal (Origin)", sqlKey: "ASAL", val: invoice.asal || "-" },
-        { title: "Tujuan (Destination)", sqlKey: "TUJUAN", val: invoice.tujuan || "-" },
-        { title: "Tipe Rute", sqlKey: "DOM_INT", val: invoice.dom_int === "I" ? "International" : invoice.dom_int === "D" ? "Domestic" : invoice.dom_int || "-" },
-        { title: "Arah Muatan", sqlKey: "INC_OUT", val: invoice.inc_out === "I" ? "Inbound" : invoice.inc_out === "O" || invoice.inc_out === "E" ? "Outbound / Export" : invoice.inc_out || "-" },
-        { title: "Jenis Kargo", sqlKey: "JENIS_KARGO", val: invoice.jenis_kargo || "-" },
-        { title: "Jumlah Koli", sqlKey: "KOLI", val: `${formatNumber(invoice.koli)} pcs` },
-        { title: "Berat Bersih (CWT)", sqlKey: "BERAT", val: `${formatNumber(invoice.berat)} kg` },
+        { title: "Origin", sqlKey: "ASAL", val: invoice.asal || "-" },
+        { title: "Destination", sqlKey: "TUJUAN", val: invoice.tujuan || "-" },
+        { title: "Route Type", sqlKey: "DOM_INT", val: invoice.dom_int === "I" ? "International" : invoice.dom_int === "D" ? "Domestic" : invoice.dom_int || "-" },
+        { title: "Flow Direction", sqlKey: "INC_OUT", val: invoice.inc_out === "I" ? "Inbound" : invoice.inc_out === "O" || invoice.inc_out === "E" ? "Outbound / Export" : invoice.inc_out || "-" },
+        { title: "Cargo Nature / Goods", sqlKey: "JENIS_KARGO", val: invoice.jenis_kargo || "-" },
+        { title: "Total Pieces", sqlKey: "KOLI", val: `${formatNumber(invoice.koli)} pcs` },
+        { title: "Gross Weight (CWT)", sqlKey: "BERAT", val: `${formatNumber(invoice.berat)} kg` },
         { title: "Volume (Volumetric)", sqlKey: "VOLUME", val: invoice.volume !== null ? `${invoice.volume} m³` : "-" },
-        { title: "Lama Hari Simpan", sqlKey: "JML_HARI", val: `${invoice.jml_hari} Hari` },
+        { title: "Storage Duration", sqlKey: "JML_HARI", val: `${invoice.jml_hari} Days` },
       ],
     },
     {
-      title: "3. Rincian Pendapatan Utama",
+      title: "3. Revenue Breakdown",
       fields: [
-        { title: "Pendapatan Bersih (Net)", sqlKey: "TOTAL_PENDAPATAN_TANPA_PPN", val: formatRupiah(invoice.total_pendapatan_tanpa_ppn), highlight: true, isCN },
-        { title: "Total Bruto (Gross)", sqlKey: "TOTAL_PENDAPATAN_DENGAN_PPN", val: formatRupiah(invoice.total_pendapatan_dengan_ppn), highlight: true, isCN },
-        { title: "Jasa Gudang (Cargo Chg)", sqlKey: "CARGO_CHG", val: formatRupiah(invoice.cargo_chg) },
-        { title: "Tarif Kargo Dasar", sqlKey: "TARIF_KARGO", val: formatRupiah(invoice.tarif_kargo) },
-        { title: "Kade", sqlKey: "KADE", val: formatRupiah(invoice.kade) },
-        { title: "Pajak PPN (Fee)", sqlKey: "PPN_FEE", val: formatRupiah(invoice.ppn_fee) },
-        { title: "Bea Materai", sqlKey: "MATERAI_FEE", val: formatRupiah(invoice.materai_fee) },
-        { title: "Diskon / Waive", sqlKey: "DISCOUNT_FEE", val: formatRupiah(invoice.discount_fee) },
+        { title: "Net Revenue", sqlKey: "TOTAL_PENDAPATAN_TANPA_PPN", val: formatRupiah(invoice.total_pendapatan_tanpa_ppn), highlight: true, isCN },
+        { title: "Gross Total (incl. VAT)", sqlKey: "TOTAL_PENDAPATAN_DENGAN_PPN", val: formatRupiah(invoice.total_pendapatan_dengan_ppn), highlight: true, isCN },
+        { title: "Warehouse Storage (Cargo Chg)", sqlKey: "CARGO_CHG", val: formatRupiah(invoice.cargo_chg) },
+        { title: "Base Cargo Rate", sqlKey: "TARIF_KARGO", val: formatRupiah(invoice.tarif_kargo) },
+        { title: "Kade Fee", sqlKey: "KADE", val: formatRupiah(invoice.kade) },
+        { title: "VAT Tax (PPN)", sqlKey: "PPN_FEE", val: formatRupiah(invoice.ppn_fee) },
+        { title: "Stamp Duty", sqlKey: "MATERAI_FEE", val: formatRupiah(invoice.materai_fee) },
+        { title: "Discount / Waive", sqlKey: "DISCOUNT_FEE", val: formatRupiah(invoice.discount_fee) },
       ],
     },
     {
-      title: "4. Jasa Penanganan & Ruangan Khusus",
+      title: "4. Handling & Special Storage Fees",
       fields: [
         { title: "Rush Handling", sqlKey: "RUSH_HANDLING_FEE", val: formatRupiah(invoice.rush_handling_fee) },
         { title: "Rush Service", sqlKey: "RUSH_SERVICE_FEE", val: formatRupiah(invoice.rush_service_fee) },
-        { title: "Fee Dokumen", sqlKey: "DOCUMENTS_FEE", val: formatRupiah(invoice.documents_fee) },
+        { title: "Documentation Fee", sqlKey: "DOCUMENTS_FEE", val: formatRupiah(invoice.documents_fee) },
         { title: "Cool / Cold Storage", sqlKey: "COOL_COLD_STORAGE_FEE", val: formatRupiah(invoice.cool_cold_storage_fee) },
         { title: "Strong Room Fee", sqlKey: "STRONG_ROOM_FEE", val: formatRupiah(invoice.strong_room_fee) },
         { title: "AC Room Fee", sqlKey: "AC_ROOM_FEE", val: formatRupiah(invoice.ac_room_fee) },
         { title: "DG Room Fee", sqlKey: "DG_ROOM_FEE", val: formatRupiah(invoice.dg_room_fee) },
-        { title: "AVI Room Fee (Hewan)", sqlKey: "AVI_ROOM_FEE", val: formatRupiah(invoice.avi_room_fee) },
-        { title: "Pemeriksaan DG", sqlKey: "DANGEROUS_GOOD_CHECK_FEE", val: formatRupiah(invoice.dangerous_good_check_fee) },
+        { title: "AVI Room Fee (Live Animals)", sqlKey: "AVI_ROOM_FEE", val: formatRupiah(invoice.avi_room_fee) },
+        { title: "Dangerous Goods Check", sqlKey: "DANGEROUS_GOOD_CHECK_FEE", val: formatRupiah(invoice.dangerous_good_check_fee) },
         { title: "PJT Handling Fee", sqlKey: "PJT_HANDLING_FEE", val: formatRupiah(invoice.pjt_handling_fee) },
         { title: "Transhipment Fee", sqlKey: "TRANSHIPMENT_FEE", val: formatRupiah(invoice.transhipment_fee) },
-        { title: "Administrasi", sqlKey: "ADMINISTRATION_FEE", val: formatRupiah(invoice.administration_fee) },
-        { title: "Pecah PU Fee", sqlKey: "PECAH_PU_FEE", val: formatRupiah(invoice.pecah_pu_fee) },
+        { title: "Administration", sqlKey: "ADMINISTRATION_FEE", val: formatRupiah(invoice.administration_fee) },
+        { title: "Split PU Fee", sqlKey: "PECAH_PU_FEE", val: formatRupiah(invoice.pecah_pu_fee) },
         { title: "RKSP Fee", sqlKey: "RKSP_FEE", val: formatRupiah(invoice.rksp_fee) },
       ],
     },
     {
-      title: "5. Dokumen Elektronik & Biaya Lainnya",
+      title: "5. Electronic Documents & Other Charges",
       fields: [
         { title: "HAWB Fee (Split MAWB)", sqlKey: "HAWB_FEE", val: formatRupiah(invoice.hawb_fee) },
         { title: "HAWB / MAWB Fee", sqlKey: "HAWB_MAWB_FEE", val: formatRupiah(invoice.hawb_mawb_fee) },
@@ -199,7 +199,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
                       : "bg-blue-500/15 text-blue-300 border-blue-500/40"
                   }`}
                 >
-                  {isCN ? "Credit Note (-)" : "Invoice Standar"}
+                  {isCN ? "Credit Note (-)" : "Standard Invoice"}
                 </span>
                 <span
                   className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
@@ -212,7 +212,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 font-medium">
-                SMU: <span className="font-mono text-white font-semibold">{invoice.smu || "-"}</span> • Tanggal: {formatDate(invoice.tanggal)}
+                SMU: <span className="font-mono text-white font-semibold">{invoice.smu || "-"}</span> • Date: {formatDate(invoice.tanggal)}
               </p>
             </div>
           </div>
@@ -228,7 +228,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         {/* Highlight KPI Row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-6 py-4 border-b border-slate-800 bg-slate-950/80 text-xs shrink-0">
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-xs text-slate-400 font-medium block mb-1">Pendapatan Net:</span>
+            <span className="text-xs text-slate-400 font-medium block mb-1">Net Revenue:</span>
             <span
               className={`font-mono text-base sm:text-lg font-bold block truncate ${
                 isCN ? "text-rose-400" : "text-emerald-400"
@@ -238,7 +238,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
             </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-xs text-slate-400 font-medium block mb-1">Total Gross (PPN):</span>
+            <span className="text-xs text-slate-400 font-medium block mb-1">Gross Total (VAT):</span>
             <span
               className={`font-mono text-base sm:text-lg font-bold block truncate ${
                 isCN ? "text-rose-400" : "text-cyan-300"
@@ -248,13 +248,13 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
             </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-xs text-slate-400 font-medium block mb-1">Jasa Gudang (CGO):</span>
+            <span className="text-xs text-slate-400 font-medium block mb-1">Warehouse Chg (CGO):</span>
             <span className="font-mono text-base sm:text-lg font-bold text-white block truncate">
               {formatRupiah(invoice.cargo_chg)}
             </span>
           </div>
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <span className="text-xs text-slate-400 font-medium block mb-1">Koli & Berat:</span>
+            <span className="text-xs text-slate-400 font-medium block mb-1">Pieces & Weight:</span>
             <span className="font-mono text-base sm:text-lg font-bold text-white block truncate">
               {formatNumber(invoice.koli)} pcs • {formatNumber(invoice.berat)} kg
             </span>
@@ -305,7 +305,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
                             type="button"
                             onClick={() => copyToClipboard(String(f.val), f.title)}
                             className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer"
-                            title={`Salin ${f.title}`}
+                            title={`Copy ${f.title}`}
                           >
                             {copiedKey === f.title ? (
                               <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -327,7 +327,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shrink-0">
           <div className="flex items-center gap-2">
             <span className="text-slate-300 text-xs font-medium">
-              49 Field Mapping Oracle ACC_BIL_INV / INV_NEW_TAB → PostgreSQL cargo_invoices
+              49 Column Mapping: Oracle ACC_BIL_INV / INV_NEW_TAB → PostgreSQL cargo_invoices
             </span>
             {postError && (
               <span className="text-rose-400 font-medium">({postError})</span>
@@ -340,17 +340,17 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
                 onClick={handlePostThisInvoice}
                 disabled={isPosting}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-emerald-400/40"
-                title="Post invoice ini (status N akan berubah menjadi Y)"
+                title="Post this invoice (status N becomes Y)"
               >
                 {isPosting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Memposting...</span>
+                    <span>Posting...</span>
                   </>
                 ) : (
                   <>
                     <Send className="h-3.5 w-3.5" />
-                    <span>Post Invoice (Ubah ke Status Y)</span>
+                    <span>Post Invoice (Update to Status Y)</span>
                   </>
                 )}
               </button>
@@ -359,7 +359,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
               onClick={onClose}
               className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-all cursor-pointer"
             >
-              Tutup
+              Close
             </button>
           </div>
         </div>

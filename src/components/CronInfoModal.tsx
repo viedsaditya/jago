@@ -96,14 +96,14 @@ export function CronInfoModal({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Gagal menyimpan konfigurasi cron");
+        throw new Error(data.error || "Failed to save cron configuration");
       }
 
       setFeedback({
         type: "success",
         message: andRunNow
-          ? `Sukses! Data ditarik: ${data.syncResult?.insertedCount ?? 0} baru, ${data.syncResult?.skippedCount ?? 0} sudah ada.`
-          : "Pengaturan tanggal dan jadwal cron berhasil disimpan!",
+          ? `Success! Fetched data: ${data.syncResult?.insertedCount ?? 0} new, ${data.syncResult?.skippedCount ?? 0} existing.`
+          : "Cron schedule and date settings saved successfully!",
       });
 
       if (onConfigUpdated) onConfigUpdated();
@@ -128,11 +128,11 @@ export function CronInfoModal({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Gagal mengubah status cron");
+        throw new Error(data.error || "Failed to update cron status");
       }
       setFeedback({
         type: "success",
-        message: nextActive ? "Cronjob berhasil diaktifkan!" : "Cronjob berhasil dijeda.",
+        message: nextActive ? "Cronjob activated successfully!" : "Cronjob paused successfully.",
       });
       if (onConfigUpdated) onConfigUpdated();
     } catch (err: unknown) {
@@ -153,9 +153,9 @@ export function CronInfoModal({
               <Sliders className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Konfigurasi Jadwal & Tanggal Cron</h3>
+              <h3 className="text-base font-bold text-white">Cron Schedule & Date Configuration</h3>
               <p className="text-xs text-slate-400">
-                Sesuaikan rentang tanggal penarikan Invoice Standar & Credit Note secara mandiri
+                Configure Standard Invoice & Credit Note extraction date ranges independently
               </p>
             </div>
           </div>
@@ -173,7 +173,7 @@ export function CronInfoModal({
           <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-white text-xs sm:text-sm">Status Eksekusi Latar Belakang:</span>
+                <span className="font-bold text-white text-xs sm:text-sm">Background Execution Status:</span>
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 ${
                     cronStats?.isActive
@@ -186,15 +186,15 @@ export function CronInfoModal({
                       cronStats?.isActive ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
                     }`}
                   />
-                  {cronStats?.isActive ? "Aktif Berjalan" : "Dijeda (Paused)"}
+                  {cronStats?.isActive ? "Active & Running" : "Paused"}
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-1.5 font-medium">
-                Jadwal aktif: <code className="text-purple-300 font-mono font-bold">{cronStats?.schedule || schedule}</code>
+                Active schedule: <code className="text-purple-300 font-mono font-bold">{cronStats?.schedule || schedule}</code>
                 {cronStats?.lastRunAt && (
-                  <span> • Terakhir jalan: {new Date(cronStats.lastRunAt).toLocaleTimeString("id-ID")}</span>
+                  <span> • Last run: {new Date(cronStats.lastRunAt).toLocaleTimeString("en-US")}</span>
                 )}
-                <span> • Total run: {cronStats?.runCount || 0}x</span>
+                <span> • Total runs: {cronStats?.runCount || 0}x</span>
               </p>
             </div>
 
@@ -208,16 +208,16 @@ export function CronInfoModal({
               }`}
             >
               <Power className="h-4 w-4" />
-              <span>{cronStats?.isActive ? "Jeda Cronjob" : "Aktifkan Cronjob"}</span>
+              <span>{cronStats?.isActive ? "Pause Cronjob" : "Activate Cronjob"}</span>
             </button>
           </div>
 
-          {/* Section 1: Pengaturan Tanggal Invoice Standar */}
+          {/* Section 1: Standard Invoice Date Settings */}
           <div className="p-4 rounded-xl border border-blue-500/30 bg-blue-950/20 space-y-3">
             <div className="flex items-center justify-between border-b border-blue-500/20 pb-2">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-cyan-400" />
-                <span className="font-bold text-white text-xs sm:text-sm">1. Filter Tanggal: Invoice Standar</span>
+                <span className="font-bold text-white text-xs sm:text-sm">1. Date Filter: Standard Invoices</span>
               </div>
               <span className="text-xs text-cyan-300 font-mono font-semibold px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30">
                 FLG_CRE_NOTE=&apos;N&apos; AND STATUS=&apos;Y&apos;
@@ -227,14 +227,14 @@ export function CronInfoModal({
             {/* Presets */}
             <div>
               <label className="block text-xs text-slate-300 mb-1.5 font-medium">
-                Pilih Periode Penarikan:
+                Select Extraction Period:
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { id: "TODAY", label: "Hari Ini (Default)", desc: "TRUNC(SYSDATE)" },
-                  { id: "YESTERDAY", label: "Kemarin", desc: "H-1 Hari Ini" },
-                  { id: "LAST_7_DAYS", label: "7 Hari Terakhir", desc: "Rolling 7 Hari" },
-                  { id: "CUSTOM", label: "Kustom Tanggal", desc: "Input Mandiri" },
+                  { id: "TODAY", label: "Today (Default)", desc: "TRUNC(SYSDATE)" },
+                  { id: "YESTERDAY", label: "Yesterday", desc: "Previous Day" },
+                  { id: "LAST_7_DAYS", label: "Last 7 Days", desc: "Rolling 7 Days" },
+                  { id: "CUSTOM", label: "Custom Date", desc: "Manual Input" },
                 ].map((item) => (
                   <button
                     key={item.id}
@@ -260,7 +260,7 @@ export function CronInfoModal({
             {standardMode === "CUSTOM" && (
               <div className="grid grid-cols-2 gap-3 pt-1 animate-in fade-in duration-150">
                 <div>
-                  <label className="block text-xs text-slate-200 mb-1 font-medium">Dari Tanggal (Start Date):</label>
+                  <label className="block text-xs text-slate-200 mb-1 font-medium">From Date (Start Date):</label>
                   <input
                     type="date"
                     value={standardStartDate}
@@ -269,7 +269,7 @@ export function CronInfoModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-200 mb-1 font-medium">Sampai Tanggal (End Date):</label>
+                  <label className="block text-xs text-slate-200 mb-1 font-medium">To Date (End Date):</label>
                   <input
                     type="date"
                     value={standardEndDate}
@@ -281,12 +281,12 @@ export function CronInfoModal({
             )}
           </div>
 
-          {/* Section 2: Pengaturan Tanggal Credit Note */}
+          {/* Section 2: Credit Note Date Settings */}
           <div className="p-4 rounded-xl border border-purple-500/30 bg-purple-950/20 space-y-3">
             <div className="flex items-center justify-between border-b border-purple-500/20 pb-2">
               <div className="flex items-center gap-2">
                 <FileMinus className="h-4 w-4 text-purple-400" />
-                <span className="font-bold text-white text-xs sm:text-sm">2. Filter Tanggal: Credit Note (CN)</span>
+                <span className="font-bold text-white text-xs sm:text-sm">2. Date Filter: Credit Note (CN)</span>
               </div>
               <span className="text-xs text-purple-300 font-mono font-semibold px-2 py-0.5 rounded bg-purple-950/80 border border-purple-500/30">
                 FLG_CRE_NOTE=&apos;Y&apos; AND STATUS=&apos;CN&apos;
@@ -296,14 +296,14 @@ export function CronInfoModal({
             {/* Presets */}
             <div>
               <label className="block text-xs text-slate-300 mb-1.5 font-medium">
-                Pilih Periode Penarikan:
+                Select Extraction Period:
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { id: "CURRENT_MONTH", label: "Bulan Berjalan", desc: "TRUNC(SYSDATE, 'MM')" },
-                  { id: "TODAY", label: "Hari Ini Saja", desc: "Hanya Hari Ini" },
-                  { id: "PREVIOUS_MONTH", label: "Bulan Lalu", desc: "Bulan Kemarin Penuh" },
-                  { id: "CUSTOM", label: "Kustom Tanggal", desc: "Input Mandiri" },
+                  { id: "CURRENT_MONTH", label: "Current Month", desc: "TRUNC(SYSDATE, 'MM')" },
+                  { id: "TODAY", label: "Today Only", desc: "Only Today" },
+                  { id: "PREVIOUS_MONTH", label: "Last Month", desc: "Full Previous Month" },
+                  { id: "CUSTOM", label: "Custom Date", desc: "Manual Input" },
                 ].map((item) => (
                   <button
                     key={item.id}
@@ -329,7 +329,7 @@ export function CronInfoModal({
             {creditNoteMode === "CUSTOM" && (
               <div className="grid grid-cols-2 gap-3 pt-1 animate-in fade-in duration-150">
                 <div>
-                  <label className="block text-xs text-slate-200 mb-1 font-medium">Dari Tanggal (Start Date):</label>
+                  <label className="block text-xs text-slate-200 mb-1 font-medium">From Date (Start Date):</label>
                   <input
                     type="date"
                     value={creditNoteStartDate}
@@ -338,7 +338,7 @@ export function CronInfoModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-200 mb-1 font-medium">Sampai Tanggal (End Date):</label>
+                  <label className="block text-xs text-slate-200 mb-1 font-medium">To Date (End Date):</label>
                   <input
                     type="date"
                     value={creditNoteEndDate}
@@ -350,29 +350,29 @@ export function CronInfoModal({
             )}
           </div>
 
-          {/* Section 3: Frekuensi & Limit */}
+          {/* Section 3: Frequency & Limit */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-800 bg-slate-950">
             <div>
               <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                Jadwal Eksekusi Cron (Syntax):
+                Cron Execution Schedule (Syntax):
               </label>
               <select
                 value={schedule}
                 onChange={(e) => setSchedule(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 font-medium"
               >
-                <option value="*/5 * * * *">Setiap 5 Menit (*/5 * * * *) - Default</option>
-                <option value="*/10 * * * *">Setiap 10 Menit (*/10 * * * *)</option>
-                <option value="*/15 * * * *">Setiap 15 Menit (*/15 * * * *)</option>
-                <option value="*/30 * * * *">Setiap 30 Menit (*/30 * * * *)</option>
-                <option value="0 * * * *">Setiap Jam Sekali (0 * * * *)</option>
-                <option value="0 1 * * *">Setiap Hari Jam 01:00 Pagi (0 1 * * *)</option>
+                <option value="*/5 * * * *">Every 5 Minutes (*/5 * * * *) - Default</option>
+                <option value="*/10 * * * *">Every 10 Minutes (*/10 * * * *)</option>
+                <option value="*/15 * * * *">Every 15 Minutes (*/15 * * * *)</option>
+                <option value="*/30 * * * *">Every 30 Minutes (*/30 * * * *)</option>
+                <option value="0 * * * *">Every Hour (0 * * * *)</option>
+                <option value="0 1 * * *">Daily at 01:00 AM (0 1 * * *)</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                Maksimal Baris per Tarikan (Limit):
+                Maximum Rows per Run (Limit):
               </label>
               <input
                 type="number"
@@ -410,11 +410,11 @@ export function CronInfoModal({
             onClick={onClose}
             className="w-full sm:w-auto px-4 py-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 text-xs font-medium transition-all cursor-pointer"
           >
-            Tutup
+            Close
           </button>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            {/* Simpan & Jalankan Sekarang */}
+            {/* Save & Run Now */}
             <button
               type="button"
               disabled={saving || runningNow}
@@ -426,10 +426,10 @@ export function CronInfoModal({
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              <span>Tarik Sekarang</span>
+              <span>Sync Now</span>
             </button>
 
-            {/* Simpan Konfigurasi Saja */}
+            {/* Save Configuration Only */}
             <button
               type="button"
               disabled={saving || runningNow}
@@ -441,7 +441,7 @@ export function CronInfoModal({
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              <span>Simpan Pengaturan</span>
+              <span>Save Settings</span>
             </button>
           </div>
         </div>

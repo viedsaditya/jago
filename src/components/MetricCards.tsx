@@ -58,10 +58,10 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
 
   const countCards = [
     {
-      title: s.isFiltered ? "Total Terfilter" : "Total Invoice",
+      title: s.isFiltered ? "Filtered Total" : "Total Invoices",
       value: formatNumber(s.totalInvoices),
-      subtext: `${formatNumber(s.totalPieces)} koli • ${formatNumber(Math.round(s.totalWeight))} kg`,
-      badge: s.isFiltered ? "Terfilter" : "Database",
+      subtext: `${formatNumber(s.totalPieces)} pcs • ${formatNumber(Math.round(s.totalWeight))} kg`,
+      badge: s.isFiltered ? "Filtered" : "Database",
       badgeColor: s.isFiltered
         ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
         : "bg-slate-800 text-slate-300 border-slate-700",
@@ -70,10 +70,10 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
       iconColor: "text-blue-400",
     },
     {
-      title: "Invoice Standar",
+      title: "Standard Invoices",
       value: formatNumber(s.standardCount),
-      subtext: "Transaksi Standar (Positif)",
-      badge: "Standar",
+      subtext: "Standard Transactions (+)",
+      badge: "Standard",
       badgeColor: "bg-blue-500/15 text-blue-300 border-blue-500/40",
       valueColor: "text-blue-100",
       icon: CheckCircle2,
@@ -82,7 +82,7 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
     {
       title: "Credit Note (CN)",
       value: formatNumber(s.creditNoteCount),
-      subtext: "Transaksi Pengurang (-)",
+      subtext: "Deduction Transactions (-)",
       badge: "Credit Note",
       badgeColor: "bg-rose-500/15 text-rose-300 border-rose-500/40",
       valueColor: "text-rose-200",
@@ -90,9 +90,9 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
       iconColor: "text-rose-400",
     },
     {
-      title: "Status Pending (N)",
+      title: "Pending Status (N)",
       value: formatNumber(s.pendingNCount),
-      subtext: `${formatNumber(s.processedYCount)} terposting (Status Y)`,
+      subtext: `${formatNumber(s.processedYCount)} posted (Status Y)`,
       badge: "Status N",
       badgeColor: "bg-amber-500/15 text-amber-300 border-amber-500/40",
       valueColor: "text-amber-100",
@@ -106,24 +106,24 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
 
   const revenueCards = [
     {
-      title: s.isFiltered ? "Pendapatan Bersih (Terfilter)" : "Pendapatan Bersih (Net)",
+      title: s.isFiltered ? "Net Revenue (Filtered)" : "Net Revenue",
       parts: netParts,
       subtext: s.isFiltered
-        ? "Total pendapatan terfilter tanpa PPN (Credit Note mengurangi)"
-        : "Total pendapatan tanpa PPN (Credit Note mengurangi)",
-      badge: s.isFiltered ? "Net Terfilter" : "Net",
+        ? "Total filtered revenue excl. VAT (Credit Note deducted)"
+        : "Total revenue excl. VAT (Credit Note deducted)",
+      badge: s.isFiltered ? "Filtered Net" : "Net",
       badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
       valueColor: "text-emerald-300",
       icon: ArrowUpRight,
       glow: "from-emerald-950/30 to-slate-900/90",
     },
     {
-      title: s.isFiltered ? "Total Pendapatan Bruto (Terfilter)" : "Total Pendapatan Bruto (Gross)",
+      title: s.isFiltered ? "Gross Revenue (Filtered)" : "Gross Revenue",
       parts: grossParts,
       subtext: s.isFiltered
-        ? "Total seluruh transaksi terfilter termasuk PPN"
-        : "Total seluruh transaksi termasuk PPN",
-      badge: s.isFiltered ? "Gross Terfilter" : "Gross",
+        ? "Total filtered transactions incl. VAT"
+        : "Total transactions incl. VAT",
+      badge: s.isFiltered ? "Filtered Gross" : "Gross",
       badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40",
       valueColor: "text-cyan-200",
       icon: TrendingUp,
@@ -139,11 +139,11 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
           <div className="flex items-center gap-2.5">
             <Filter className="h-4 w-4 text-amber-400 shrink-0" />
             <span>
-              <strong className="text-amber-300 font-semibold">Ringkasan Terfilter:</strong> Metrik di bawah ini otomatis dihitung sesuai kriteria pencarian dan filter aktif.
+              <strong className="text-amber-300 font-semibold">Filtered Summary:</strong> The metrics below are automatically calculated based on active search criteria and filters.
             </span>
           </div>
           <span className="font-bold text-amber-200 bg-amber-950/80 px-2.5 py-0.5 rounded-full text-xs border border-amber-500/40">
-            {formatNumber(s.totalInvoices)} invoice cocok
+            {formatNumber(s.totalInvoices)} matching invoices
           </span>
         </div>
       )}
