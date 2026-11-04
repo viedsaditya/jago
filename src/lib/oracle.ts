@@ -2,11 +2,14 @@ import oracledb from "oracledb";
 import { CargoInvoice } from "@/types/invoice";
 
 let isOracleClientInitialized = false;
+let oracleClientInitError: string | null = null;
 
 export function ensureOracleClient() {
   if (!isOracleClientInitialized) {
     try {
-      const libDir = process.env.ORACLE_CLIENT_LIB_DIR || "/opt/oracle/instantclient_23_3";
+      const libDir =
+        process.env.ORACLE_CLIENT_LIB_DIR ||
+        (process.platform === "win32" ? "C:\\oracle\\instantclient_19_32" : "/opt/oracle/instantclient_23_3");
       oracledb.initOracleClient({ libDir });
       isOracleClientInitialized = true;
       console.log(`[Oracle] Initialized thick client from ${libDir}`);
@@ -15,7 +18,11 @@ export function ensureOracleClient() {
       if (msg.includes("already been initialized")) {
         isOracleClientInitialized = true;
       } else {
-        console.warn("[Oracle] Client init note:", msg);
+        oracleClientInitError = msg;
+        console.error(
+          "[Oracle] Thick client init FAILED (falling back to Thin mode, which does not support Oracle DB < 12.1):",
+          msg
+        );
       }
     }
   }
@@ -23,11 +30,22 @@ export function ensureOracleClient() {
 
 export async function getOracleConnection() {
   ensureOracleClient();
-  return await oracledb.getConnection({
-    user: process.env.ORACLE_USER || "cgk3",
-    password: process.env.ORACLE_PASSWORD || "cgk3",
-    connectString: process.env.ORACLE_CONNECT_STRING || "192.168.4.71:1521/cosdbcgk"
-  });
+  try {
+    return await oracledb.getConnection({
+      user: process.env.ORACLE_USER || "cgk3",
+      password: process.env.ORACLE_PASSWORD || "cgk3",
+      connectString: process.env.ORACLE_CONNECT_STRING || "192.168.4.71:1521/cosdbcgk"
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("NJS-138") && oracleClientInitError) {
+      throw new Error(
+        `${msg}\nOracle Instant Client (Thick mode) gagal dimuat: ${oracleClientInitError}\n` +
+          `Periksa ORACLE_CLIENT_LIB_DIR di .env (saat ini: ${process.env.ORACLE_CLIENT_LIB_DIR || "-"}).`
+      );
+    }
+    throw err;
+  }
 }
 
 export async function testOracleConnection(): Promise<{ success: boolean; message: string; version?: string }> {

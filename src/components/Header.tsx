@@ -61,72 +61,6 @@ export function Header({
               </p>
             </div>
           </div>
-
-          {/* Live System Status Badges on Wide Screens */}
-          <div className="hidden xl:flex items-center gap-2 pl-4 border-l border-slate-800">
-            {/* Oracle Status */}
-            <div
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                oracleStatus?.success
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                  : oracleStatus === null
-                  ? "bg-slate-900 text-slate-400 border-slate-800"
-                  : "bg-rose-500/10 text-rose-300 border-rose-500/30"
-              }`}
-              title={oracleStatus?.message || "Checking Oracle connection..."}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  oracleStatus?.success
-                    ? "bg-emerald-400"
-                    : oracleStatus === null
-                    ? "bg-slate-500 animate-pulse"
-                    : "bg-rose-400"
-                }`}
-              />
-              <span>Oracle DB</span>
-            </div>
-
-            {/* PostgreSQL Status */}
-            <div
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                postgresStatus?.success
-                  ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                  : postgresStatus === null
-                  ? "bg-slate-900 text-slate-400 border-slate-800"
-                  : "bg-amber-500/10 text-amber-300 border-amber-500/30"
-              }`}
-              title={postgresStatus?.message || "Checking PostgreSQL connection..."}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  postgresStatus?.success
-                    ? "bg-emerald-400"
-                    : postgresStatus === null
-                    ? "bg-slate-500 animate-pulse"
-                    : "bg-amber-400"
-                }`}
-              />
-              <span>PostgreSQL</span>
-            </div>
-
-            {/* Cron Schedule Badge */}
-            {cronStats && (
-              <button
-                type="button"
-                onClick={onOpenCronModal}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20 transition-colors cursor-pointer"
-                title="Click to configure automated Cron schedule"
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    cronStats.isActive ? "bg-purple-400 animate-pulse" : "bg-slate-500"
-                  }`}
-                />
-                <span>Cron: {cronStats.schedule}</span>
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Right: Actions */}
@@ -138,9 +72,8 @@ export function Header({
               onClick={onExportExcel}
               disabled={isExporting || exportCount === 0}
               className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 hover:text-emerald-200 text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm"
-              title={`Export ${exportLabel} invoices${
-                exportCount !== undefined ? ` (${exportCount.toLocaleString("en-US")} rows)` : ""
-              } to Microsoft Excel (.xlsx)`}
+              title={`Export ${exportLabel} invoices${exportCount !== undefined ? ` (${exportCount.toLocaleString("en-US")} rows)` : ""
+                } to Microsoft Excel (.xlsx)`}
             >
               {isExporting ? (
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
@@ -175,9 +108,8 @@ export function Header({
             title="Refresh View"
           >
             <RefreshCw
-              className={`h-4 w-4 ${
-                isSyncing ? "animate-spin text-blue-400" : ""
-              }`}
+              className={`h-4 w-4 ${isSyncing ? "animate-spin text-blue-400" : ""
+                }`}
             />
           </button>
 
