@@ -394,6 +394,82 @@ export async function getPostgresInvoices(options?: InvoiceFilterOptions) {
 }
 
 /**
+ * Query all matching invoices for Excel export (no 100-row pagination cap)
+ */
+export async function getPostgresInvoicesForExport(
+  options?: InvoiceFilterOptions & { invoiceNumbers?: string[] }
+): Promise<CargoInvoice[]> {
+  await initPostgresTable();
+
+  const where = buildInvoiceWhereClause(options);
+  if (options?.invoiceNumbers && options.invoiceNumbers.length > 0) {
+    where.no_invoice = { in: options.invoiceNumbers };
+  }
+
+  const invoices = await prisma.cargoInvoice.findMany({
+    where,
+    orderBy: [{ tanggal: "desc" }, { no_invoice: "desc" }],
+    take: 50000,
+  });
+
+  return invoices.map((inv) => ({
+    no_invoice: inv.no_invoice,
+    tanggal: inv.tanggal,
+    smu: inv.smu,
+    kdairline: inv.kdairline,
+    flight_number: inv.flight_number,
+    dom_int: inv.dom_int,
+    inc_out: inv.inc_out,
+    asal: inv.asal,
+    tujuan: inv.tujuan,
+    jenis_kargo: inv.jenis_kargo,
+    tarif_kargo: Number(inv.tarif_kargo),
+    koli: Number(inv.koli),
+    berat: Number(inv.berat),
+    volume: inv.volume !== null ? Number(inv.volume) : null,
+    jml_hari: inv.jml_hari,
+    cargo_chg: Number(inv.cargo_chg),
+    kade: Number(inv.kade),
+    total_pendapatan_tanpa_ppn: Number(inv.total_pendapatan_tanpa_ppn),
+    total_pendapatan_dengan_ppn: Number(inv.total_pendapatan_dengan_ppn),
+    pjt_handling_fee: Number(inv.pjt_handling_fee),
+    rush_handling_fee: Number(inv.rush_handling_fee),
+    rush_service_fee: Number(inv.rush_service_fee),
+    transhipment_fee: Number(inv.transhipment_fee),
+    administration_fee: Number(inv.administration_fee),
+    documents_fee: Number(inv.documents_fee),
+    pecah_pu_fee: Number(inv.pecah_pu_fee),
+    cool_cold_storage_fee: Number(inv.cool_cold_storage_fee),
+    strong_room_fee: Number(inv.strong_room_fee),
+    ac_room_fee: Number(inv.ac_room_fee),
+    dg_room_fee: Number(inv.dg_room_fee),
+    avi_room_fee: Number(inv.avi_room_fee),
+    dangerous_good_check_fee: Number(inv.dangerous_good_check_fee),
+    discount_fee: Number(inv.discount_fee),
+    rksp_fee: Number(inv.rksp_fee),
+    hawb: inv.hawb,
+    hawb_fee: Number(inv.hawb_fee),
+    hawb_mawb_fee: Number(inv.hawb_mawb_fee),
+    csc_fee: Number(inv.csc_fee),
+    envirotainer_elec_fee: Number(inv.envirotainer_elec_fee),
+    additional_costs: Number(inv.additional_costs),
+    nawb_fee: Number(inv.nawb_fee),
+    barcode_fee: Number(inv.barcode_fee),
+    cargo_development_fee: Number(inv.cargo_development_fee),
+    dutiable_shipment_fee: Number(inv.dutiable_shipment_fee),
+    fhl_fee: Number(inv.fhl_fee),
+    fwb_fee: Number(inv.fwb_fee),
+    cargo_inspection_report_fee: Number(inv.cargo_inspection_report_fee),
+    materai_fee: Number(inv.materai_fee),
+    ppn_fee: Number(inv.ppn_fee),
+    status: inv.status,
+    invoice_type: inv.invoice_type as "STANDARD" | "CREDIT_NOTE",
+    created_at: inv.created_at,
+    updated_at: inv.updated_at,
+  }));
+}
+
+/**
  * Update the status of one or more invoices in PostgreSQL (e.g. from 'N' to 'Y' when posted)
  */
 export async function updatePostgresInvoiceStatus(

@@ -109,9 +109,9 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
       title: s.isFiltered ? "Net Revenue (Filtered)" : "Net Revenue",
       parts: netParts,
       subtext: s.isFiltered
-        ? "Total filtered revenue excl. VAT (Credit Note deducted)"
-        : "Total revenue excl. VAT (Credit Note deducted)",
-      badge: s.isFiltered ? "Filtered Net" : "Net",
+        ? "Filtered revenue excl. VAT (CN deducted)"
+        : "Total revenue excl. VAT (CN deducted)",
+      badge: s.isFiltered ? "Filtered Net" : "Net Excl. PPN",
       badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
       valueColor: "text-emerald-300",
       icon: ArrowUpRight,
@@ -121,9 +121,9 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
       title: s.isFiltered ? "Gross Revenue (Filtered)" : "Gross Revenue",
       parts: grossParts,
       subtext: s.isFiltered
-        ? "Total filtered transactions incl. VAT"
+        ? "Filtered transactions incl. VAT"
         : "Total transactions incl. VAT",
-      badge: s.isFiltered ? "Filtered Gross" : "Gross",
+      badge: s.isFiltered ? "Filtered Gross" : "Gross Incl. PPN",
       badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40",
       valueColor: "text-cyan-200",
       icon: TrendingUp,
@@ -132,7 +132,7 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
   ];
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {/* Filtered Context Banner if active */}
       {s.isFiltered && (
         <div className="flex items-center justify-between px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs shadow-sm animate-in fade-in">
@@ -148,89 +148,92 @@ export function MetricCards({ stats, loading }: MetricCardsProps) {
         </div>
       )}
 
-      {/* 4 Operational Count Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {countCards.map((card, idx) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={idx}
-              className="p-4 rounded-xl border border-slate-800 bg-slate-900/90 hover:border-slate-700 transition-all flex flex-col justify-between shadow-sm"
-            >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs sm:text-sm font-semibold text-slate-300">
-                  {card.title}
-                </span>
-                <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded border shrink-0 ${card.badgeColor}`}
-                >
-                  {card.badge}
-                </span>
-              </div>
-
-              <div>
-                <div className={`text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums ${card.valueColor}`}>
-                  {loading ? (
-                    <div className="h-8 w-24 bg-slate-800 rounded animate-pulse" />
-                  ) : (
-                    card.value
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-2 font-medium">
-                  <Icon className={`h-3.5 w-3.5 ${card.iconColor} shrink-0`} />
-                  <span className="truncate">{card.subtext}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 2 Financial Revenue Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {revenueCards.map((card, idx) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={idx}
-              className={`p-4 sm:p-5 rounded-xl border border-slate-800 bg-gradient-to-br ${card.glow} hover:border-slate-700 transition-all flex flex-col justify-between shadow-sm`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 rounded-lg bg-slate-800/90 border border-slate-700/80 text-slate-200">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <span className="text-sm font-bold text-slate-200">
+      {/* Full-Screen Unified KPI Grid: 4 Operational Cards + 2 Financial Revenue Cards */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+        {/* 4 Operational Count Cards */}
+        <div className="xl:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {countCards.map((card, idx) => {
+            const Icon = card.icon;
+            return (
+              <div
+                key={idx}
+                className="p-3.5 sm:p-4 rounded-xl border border-slate-800 bg-slate-900/90 hover:border-slate-700 transition-all flex flex-col justify-between shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-1.5 mb-2">
+                  <span className="text-xs font-semibold text-slate-300 truncate">
                     {card.title}
                   </span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${card.badgeColor}`}
+                  >
+                    {card.badge}
+                  </span>
                 </div>
-                <span
-                  className={`text-xs font-bold px-2.5 py-0.5 rounded border shrink-0 ${card.badgeColor}`}
-                >
-                  {card.badge}
-                </span>
-              </div>
 
-              <div>
-                <div className={`text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight tabular-nums flex items-baseline ${card.valueColor}`}>
-                  {loading ? (
-                    <div className="h-9 w-48 bg-slate-800 rounded animate-pulse" />
-                  ) : (
-                    <>
-                      <span className="text-lg sm:text-xl font-bold opacity-75 mr-1.5">
-                        {card.parts.prefix}
-                      </span>
-                      <span>{card.parts.amount}</span>
-                    </>
-                  )}
+                <div>
+                  <div className={`text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums ${card.valueColor}`}>
+                    {loading ? (
+                      <div className="h-7 w-20 bg-slate-800 rounded animate-pulse" />
+                    ) : (
+                      card.value
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-1.5 font-medium">
+                    <Icon className={`h-3.5 w-3.5 ${card.iconColor} shrink-0`} />
+                    <span className="truncate">{card.subtext}</span>
+                  </div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1.5 font-medium">
-                  {card.subtext}
-                </p>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+
+        {/* 2 Financial Revenue Cards */}
+        <div className="xl:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {revenueCards.map((card, idx) => {
+            const Icon = card.icon;
+            return (
+              <div
+                key={idx}
+                className={`p-3.5 sm:p-4 rounded-xl border border-slate-800 bg-gradient-to-br ${card.glow} hover:border-slate-700 transition-all flex flex-col justify-between shadow-sm`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="p-1.5 rounded-lg bg-slate-800/90 border border-slate-700/80 text-slate-200 shrink-0">
+                      <Icon className="h-3.5 w-3.5" />
+                    </div>
+                    <span className="text-xs sm:text-sm font-bold text-slate-200 truncate">
+                      {card.title}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${card.badgeColor}`}
+                  >
+                    {card.badge}
+                  </span>
+                </div>
+
+                <div>
+                  <div className={`text-xl sm:text-2xl 2xl:text-3xl font-extrabold tracking-tight tabular-nums flex items-baseline ${card.valueColor}`}>
+                    {loading ? (
+                      <div className="h-8 w-40 bg-slate-800 rounded animate-pulse" />
+                    ) : (
+                      <>
+                        <span className="text-sm sm:text-base font-bold opacity-75 mr-1">
+                          {card.parts.prefix}
+                        </span>
+                        <span className="truncate">{card.parts.amount}</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1.5 font-medium truncate">
+                    {card.subtext}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

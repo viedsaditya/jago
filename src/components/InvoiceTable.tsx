@@ -21,6 +21,7 @@ import {
   Loader2,
   X,
   ArrowRight,
+  FileSpreadsheet,
 } from "lucide-react";
 
 interface InvoiceTableProps {
@@ -50,6 +51,7 @@ interface InvoiceTableProps {
   }) => void;
   onSelectInvoice: (invoice: CargoInvoice) => void;
   onRefresh?: () => void;
+  onExportSelected?: (invoiceNumbers: string[]) => void;
 }
 
 function formatRupiah(val: number | null | undefined): string {
@@ -99,6 +101,7 @@ export function InvoiceTable({
   onFilterChange,
   onSelectInvoice,
   onRefresh,
+  onExportSelected,
 }: InvoiceTableProps) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -339,9 +342,9 @@ export function InvoiceTable({
   const hasActiveFilters = search || status !== "ALL" || invoiceType !== "ALL" || selectedDate !== "";
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-sm">
+    <div className="h-full min-h-0 flex flex-col rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden shadow-sm">
       {/* Top Filter Tabs */}
-      <div className="px-4 sm:px-6 py-2.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="shrink-0 px-4 py-2 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {[
             { id: "ALL", label: "All", count: stats?.totalInvoices, icon: Layers, active: invoiceType === "ALL" && status === "ALL" },
@@ -395,7 +398,7 @@ export function InvoiceTable({
       {/* Toast / Notification Banner for Posting */}
       {postNotification && (
         <div
-          className={`px-4 sm:px-6 py-2.5 border-b text-xs sm:text-sm font-semibold flex items-center justify-between transition-all ${
+          className={`shrink-0 px-4 py-2 border-b text-xs sm:text-sm font-semibold flex items-center justify-between transition-all ${
             postNotification.type === "success"
               ? "bg-emerald-950/90 text-emerald-200 border-emerald-500/40"
               : "bg-rose-950/90 text-rose-200 border-rose-500/40"
@@ -420,7 +423,7 @@ export function InvoiceTable({
       )}
 
       {/* Focused Toolbar: Search & Date Filter */}
-      <div className="p-4 border-b border-slate-800 bg-slate-900/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <div className="shrink-0 px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         {/* Search Input supporting comma delimiters */}
         <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-xl">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
@@ -515,7 +518,7 @@ export function InvoiceTable({
 
       {/* Batch Action Bar (Displayed when 1 or more invoices are selected) */}
       {selectedIds.size > 0 && (
-        <div className="px-4 py-2.5 bg-blue-950/60 border-b border-blue-500/40 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-in fade-in duration-150">
+        <div className="shrink-0 px-4 py-2 bg-blue-950/60 border-b border-blue-500/40 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm animate-in fade-in duration-150">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 font-bold text-white bg-blue-600 px-2.5 py-1 rounded-md text-xs shadow-sm">
               <Check className="h-3.5 w-3.5" />
@@ -575,6 +578,18 @@ export function InvoiceTable({
               <span>Copy SMU</span>
             </button>
 
+            {onExportSelected && (
+              <button
+                type="button"
+                onClick={() => onExportSelected(Array.from(selectedIds))}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition-all cursor-pointer shadow-sm"
+                title="Export selected invoices to Excel"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Export Excel ({selectedIds.size})</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleClearSelection}
@@ -587,9 +602,9 @@ export function InvoiceTable({
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-auto custom-scrollbar">
         <table className="w-full text-left text-sm text-slate-200">
-          <thead className="bg-slate-950 uppercase text-[11px] tracking-wider font-bold text-slate-400 border-b border-slate-800 select-none">
+          <thead className="sticky top-0 z-10 bg-slate-950 uppercase text-[11px] tracking-wider font-bold text-slate-400 border-b border-slate-800 select-none">
             <tr>
               {/* Select All Checkbox */}
               <th className="py-3 px-3.5 w-10 text-center">
@@ -832,7 +847,7 @@ export function InvoiceTable({
       </div>
 
       {/* Pagination Footer */}
-      <div className="px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
+      <div className="shrink-0 px-4 py-2 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
         <div className="flex items-center gap-2">
           <span>Showing</span>
           <strong className="text-white font-mono font-bold bg-slate-900 px-2 py-0.5 rounded border border-slate-800">

@@ -22,7 +22,8 @@ export default function DashboardPage() {
     totalPages: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   // System Health
   const [oracleStatus, setOracleStatus] = useState<{
@@ -126,147 +127,188 @@ export default function DashboardPage() {
     fetchInvoices(newPage);
   };
 
+  const refreshAll = () => {
+    fetchHealth();
+    fetchInvoices(pagination.page);
+  };
+
+  // 3. Export to Excel (all rows matching active filters, or selected rows)
+  const handleExportExcel = async (invoiceNumbers?: string[]) => {
+    setIsExporting(true);
+    try {
+      const res = await fetch("/api/invoices/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...activeFilters, invoiceNumbers }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="?([^"]+)"?/);
+      const fileName = match?.[1] || "JAGO_Cargo_Invoices.xlsx";
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Export Excel gagal: ${msg}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const hasSyncLogs = stats?.recentSyncLogs && stats.recentSyncLogs.length > 0;
+
+  // Label for active tab filter: All / Standard / Credit Note / Pending / Posted
+  const exportLabel = (() => {
+    const parts: string[] = [];
+    if (activeFilters.invoiceType === "STANDARD") parts.push("Standard");
+    else if (activeFilters.invoiceType === "CREDIT_NOTE") parts.push("Credit Note");
+    if (activeFilters.status === "N") parts.push("Pending");
+    else if (activeFilters.status === "Y") parts.push("Posted");
+    return parts.length > 0 ? parts.join(" ") : "All";
+  })();
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+    <div className="h-screen flex flex-col overflow-hidden bg-slate-950 text-slate-100">
       {/* Header */}
       <Header
         oracleStatus={oracleStatus}
         postgresStatus={postgresStatus}
         cronStats={cronStats}
         isSyncing={isSyncing}
+        isExporting={isExporting}
+        exportLabel={exportLabel}
+        exportCount={loading ? undefined : pagination.total}
         onTriggerSync={() => setIsSyncModalOpen(true)}
-        onRefresh={() => {
-          fetchHealth();
-          fetchInvoices(pagination.page);
-        }}
+        onExportExcel={() => handleExportExcel()}
+        onRefresh={refreshAll}
         onOpenCronModal={() => setIsCronModalOpen(true)}
       />
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Main Content: fills remaining viewport height */}
+      <main className="flex-1 min-h-0 w-full px-4 sm:px-6 py-3 flex flex-col gap-3">
         {/* KPI Summary Cards */}
-        <MetricCards stats={stats} loading={loading} />
+        <div className="shrink-0">
+          <MetricCards stats={stats} loading={loading} />
+        </div>
 
         {/* Database Quick Notice if PostgreSQL needs credentials */}
-        {!postgresStatus?.success && (
-          <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Database className="h-5 w-5 text-amber-400 shrink-0" />
-              <div>
-                <strong className="font-semibold block text-amber-300">
-                  PostgreSQL Connection Notice
-                </strong>
-                <span className="text-slate-400 text-[11px]">
-                  Oracle connection configured for <code>192.168.4.71:1521/cosdbcgk</code>. Please ensure PostgreSQL credentials in <code>.env</code> are correct.
-                </span>
-              </div>
+        {postgresStatus && !postgresStatus.success && (
+          <div className="shrink-0 px-4 py-2 rounded-xl border border-amber-500/20 bg-amber-500/5 text-amber-200 text-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Database className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate">
+                <strong className="font-semibold text-amber-300">PostgreSQL Connection Notice:</strong>{" "}
+                <span className="text-slate-400">Please ensure PostgreSQL credentials in <code>.env</code> are correct.</span>
+              </span>
             </div>
             <button
-              onClick={() => {
-                fetchHealth();
-                fetchInvoices(pagination.page);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs self-start sm:self-center transition-all cursor-pointer whitespace-nowrap"
+              onClick={refreshAll}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs transition-all cursor-pointer whitespace-nowrap"
             >
-              Re-check Connection
+              Re-check
             </button>
           </div>
         )}
 
-        {/* Invoices Table */}
-        <InvoiceTable
-          invoices={invoices}
-          loading={loading}
-          pagination={pagination}
-          stats={stats}
-          onPageChange={handlePageChange}
-          onFilterChange={handleFilterChange}
-          onSelectInvoice={(inv) => setSelectedInvoice(inv)}
-          onRefresh={() => {
-            fetchHealth();
-            fetchInvoices(pagination.page);
-          }}
-        />
+        {/* Workspace: Invoice table (left) + Sync logs (right) */}
+        <div
+          className={`flex-1 min-h-0 grid grid-cols-1 gap-3 ${
+            hasSyncLogs ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""
+          }`}
+        >
+          {/* Invoices Table (scrolls internally) */}
+          <div className="min-h-0">
+            <InvoiceTable
+              invoices={invoices}
+              loading={loading}
+              pagination={pagination}
+              stats={stats}
+              onPageChange={handlePageChange}
+              onFilterChange={handleFilterChange}
+              onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+              onRefresh={refreshAll}
+              onExportSelected={(ids) => handleExportExcel(ids)}
+            />
+          </div>
 
-        {/* Sync History Audit Card */}
-        {stats?.recentSyncLogs && stats.recentSyncLogs.length > 0 && (
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 space-y-3.5 shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
+          {/* Sync History Audit Panel */}
+          {hasSyncLogs && (
+            <aside className="hidden xl:flex min-h-0 flex-col rounded-xl border border-slate-800 bg-slate-900/80 shadow-sm overflow-hidden">
+              <div className="shrink-0 flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-800 bg-slate-950">
                 <div className="p-1.5 rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300">
-                  <Activity className="h-4 w-4" />
+                  <Activity className="h-3.5 w-3.5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-white">Recent Sync Logs</h3>
-                  <p className="text-xs text-slate-400 font-medium">Audit history of data synchronization from Oracle to PostgreSQL</p>
+                  <p className="text-[11px] text-slate-400 font-medium truncate">Oracle → PostgreSQL audit history</p>
                 </div>
               </div>
-              <span className="hidden sm:inline-block text-xs text-slate-400 font-mono bg-slate-950 px-2.5 py-1 rounded-md border border-slate-800">
-                table: sync_logs
-              </span>
-            </div>
 
-            <div className="divide-y divide-slate-800/60 text-xs">
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {stats.recentSyncLogs.map((log: any, idx: number) => (
-                <div key={idx} className="py-2.5 sm:py-3 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-slate-800/30 rounded-lg px-2 -mx-2 transition-colors">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-bold border tracking-wide ${
-                        log.status === "SUCCESS"
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
-                          : "bg-rose-500/15 text-rose-300 border-rose-500/40"
-                      }`}
-                    >
-                      {log.status}
-                    </span>
-                    <span className="font-mono text-purple-300 text-xs font-semibold bg-purple-500/10 border border-purple-500/30 px-2 py-0.5 rounded">
-                      {log.trigger_type}
-                    </span>
-                    <span className="text-slate-300 text-xs font-medium">
-                      Total Fetched: <strong className="text-white font-mono font-bold">{Number(log.total_fetched).toLocaleString("en-US")}</strong>
-                      <span className="text-slate-400 text-[11px] ml-1">
-                        ({log.standard_count} Std • {log.credit_note_count} CN)
+              <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-slate-800/60 text-xs">
+                {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                {stats.recentSyncLogs.map((log: any, idx: number) => (
+                  <div key={idx} className="px-4 py-2.5 space-y-1.5 hover:bg-slate-800/30 transition-colors">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border tracking-wide ${
+                            log.status === "SUCCESS"
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                              : "bg-rose-500/15 text-rose-300 border-rose-500/40"
+                          }`}
+                        >
+                          {log.status}
+                        </span>
+                        <span className="font-mono text-purple-300 text-[10px] font-semibold bg-purple-500/10 border border-purple-500/30 px-1.5 py-0.5 rounded">
+                          {log.trigger_type}
+                        </span>
+                      </div>
+                      <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">
+                        +{log.inserted_count} new
                       </span>
-                    </span>
-                    <span className="text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded text-xs font-mono font-bold">
-                      +{log.inserted_count} new
-                    </span>
-                    <span className="text-slate-400 text-xs font-medium">
-                      ({log.skipped_count} existing)
-                    </span>
+                    </div>
+                    <div className="text-slate-300 text-[11px]">
+                      Fetched <strong className="text-white font-mono">{Number(log.total_fetched).toLocaleString("en-US")}</strong>
+                      <span className="text-slate-400"> ({log.standard_count} Std • {log.credit_note_count} CN • {log.skipped_count} existing)</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
+                      <Clock className="h-3 w-3" />
+                      <span>{log.duration_ms}ms</span>
+                      <span className="text-slate-600">•</span>
+                      <span suppressHydrationWarning>
+                        {new Date(log.created_at).toLocaleString("en-US", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}
+                      </span>
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-2 text-xs text-slate-400 font-mono shrink-0">
-                    <Clock className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-slate-300">{log.duration_ms}ms</span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-slate-300">
-                      {new Date(log.created_at).toLocaleString("en-US", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                ))}
+              </div>
+            </aside>
+          )}
+        </div>
       </main>
 
       {/* Modals */}
       <InvoiceDetailModal
         invoice={selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
-        onPostSuccess={() => {
-          fetchHealth();
-          fetchInvoices(pagination.page);
-        }}
+        onPostSuccess={refreshAll}
       />
 
       <SyncModal
@@ -282,10 +324,7 @@ export default function DashboardPage() {
         isOpen={isCronModalOpen}
         onClose={() => setIsCronModalOpen(false)}
         cronStats={cronStats}
-        onConfigUpdated={() => {
-          fetchHealth();
-          fetchInvoices(pagination.page);
-        }}
+        onConfigUpdated={refreshAll}
       />
     </div>
   );
