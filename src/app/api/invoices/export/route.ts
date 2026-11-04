@@ -31,6 +31,14 @@ function sanitizeForFileName(val: string): string {
   return val.replace(/[^A-Za-z0-9-]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+/** Local (server timezone) date as YYYY-MM-DD — avoids UTC day shift */
+function getLocalDateString(d: Date = new Date()): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 async function buildExportResponse(f: ExportFilters) {
   const status = f.status || "ALL";
   const invoiceType = f.invoiceType || "ALL";
@@ -55,14 +63,22 @@ async function buildExportResponse(f: ExportFilters) {
 
   const buffer = generateInvoicesExcelBuffer(invoices, { sheetName });
 
-  // File name: JAGO_Invoices_<Filter>[_<Date>|_Selected_N]_<Today>.xlsx
-  const today = new Date().toISOString().slice(0, 10);
-  const nameParts = ["JAGO_Invoices", sanitizeForFileName(filterLabel)];
-  const dateFilter = f.date || (f.startDate && f.startDate === f.endDate ? f.startDate : undefined);
-  if (dateFilter) nameParts.push(`Tgl_${dateFilter.split("T")[0]}`);
+  // File name follows the filtered date:
+  //   JAGO_Invoices_<Filter>_<YYYY-MM-DD>.xlsx              (single date filter)
+  //   JAGO_Invoices_<Filter>_<YYYY-MM-DD>_sd_<YYYY-MM-DD>.xlsx (date range filter)
+  //   JAGO_Invoices_<Filter>_Semua_Tanggal_<today>.xlsx      (no date filter)
+  const cleanDate = (d?: string) => (d ? d.split("T")[0] : undefined);
+  const start = cleanDate(f.date || f.startDate);
+  const end = cleanDate(f.date || f.endDate);
+
+  let datePart: string;
+  if (start && end && start !== end) datePart = `${start}_sd_${end}`;
+  else if (start || end) datePart = (start || end) as string;
+  else datePart = `Semua_Tanggal_${getLocalDateString()}`;
+
+  const nameParts = ["JAGO_Invoices", sanitizeForFileName(filterLabel), datePart];
   if (f.search) nameParts.push("Search");
   if (hasSelection) nameParts.push(`Selected_${invoices.length}`);
-  nameParts.push(today);
   const fileName = `${nameParts.join("_")}.xlsx`;
 
   return new NextResponse(new Uint8Array(buffer), {
