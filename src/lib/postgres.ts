@@ -113,8 +113,17 @@ export async function insertInvoices(invoices: CargoInvoice[]): Promise<{ insert
 
   await initPostgresTable();
 
+  // Deduplicate array by no_invoice before batch insert to ensure unique keys
+  const uniqueInvoicesMap = new Map<string, CargoInvoice>();
+  for (const inv of invoices) {
+    if (inv && inv.no_invoice) {
+      uniqueInvoicesMap.set(inv.no_invoice.trim(), inv);
+    }
+  }
+  const uniqueInvoices = Array.from(uniqueInvoicesMap.values());
+
   // Map to Prisma CreateManyInput
-  const data: Prisma.CargoInvoiceCreateManyInput[] = invoices.map((inv) => ({
+  const data: Prisma.CargoInvoiceCreateManyInput[] = uniqueInvoices.map((inv) => ({
     no_invoice: inv.no_invoice,
     tanggal: inv.tanggal ? new Date(inv.tanggal) : null,
     smu: inv.smu,

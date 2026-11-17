@@ -90,17 +90,17 @@ async function runSync(trigger = "CRON_WORKER") {
         TO_CHAR(COALESCE(a.DAT_INV, b.INV_DATE), 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z' AS TANGGAL,
         COALESCE(b.AWB_NBR, CASE WHEN a.COD_AWB_PFX IS NOT NULL AND a.COD_AWB_NUM IS NOT NULL THEN a.COD_AWB_PFX || a.COD_AWB_NUM ELSE NULL END) AS SMU,
         COALESCE(a.COD_CAR, b.COD_CAR) AS KDAIRLINE,
-        b.FLT_NBR AS FLIGHT_NUMBER,
+        COALESCE(b.FLT_NBR, c.FLT_NUM) AS FLIGHT_NUMBER,
         COALESCE(b.INL_DOM, a.FLG_DOM_ITL) AS DOM_INT,
         COALESCE(b.IN_OUT, a.FLG_IMP_EXP) AS INC_OUT,
-        b.ORI AS ASAL,
-        b.DES AS TUJUAN,
-        b.NOG AS JENIS_KARGO,
+        COALESCE(b.ORI, c.COD_ORI) AS ASAL,
+        COALESCE(b.DES, c.COD_FDS) AS TUJUAN,
+        COALESCE(b.NOG, c.DES_NOG) AS JENIS_KARGO,
         0 AS TARIF_KARGO,
-        b.PCS AS KOLI,
-        b.CWT AS BERAT,
+        COALESCE(b.PCS, 0) AS KOLI,
+        COALESCE(b.CWT, a.QTY_CHG_WGT, 0) AS BERAT,
         b.VOL AS VOLUME,
-        b.AMT_UNIT AS JML_HARI,
+        COALESCE(b.AMT_UNIT, 0) AS JML_HARI,
         COALESCE(b.JASAGUDANG, 0) + COALESCE(b.CGO_HNDL, 0) AS CARGO_CHG,
         0 AS KADE,
         COALESCE(b.NET_AMT_IDR, a.AMT_NET, 0) AS RAW_NET_AMOUNT_IDR,
@@ -135,10 +135,27 @@ async function runSync(trigger = "CRON_WORKER") {
         COALESCE(b.CIR, 0) AS CARGO_INSPECTION_REPORT_FEE,
         0 AS MATERAI_FEE,
         0 AS PPN_FEE,
+        a.FLG_VOID AS FLG_VOID,
+        a.FLG_EBS AS FLG_EBS,
         'STANDARD' AS INVOICE_TYPE
       FROM ACC_BIL_INV a 
-      JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR 
-      WHERE a.FLG_CRE_NOTE = 'N' AND b.STATUS = 'Y'
+      LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR AND b.STATUS = 'Y'
+      LEFT JOIN (
+        -- Fallback ke activity gudang (VW_ACC_WHS_ACTIVITY: FLT_NUM, COD_ORI, COD_FDS, DES_NOG)
+        SELECT 
+          b.cod_awb_pfx,
+          b.cod_awb_num,
+          NVL(MAX(c.cod_shp_car || c.cod_shp_flt), MAX(b.cod_flt_car_out || b.cod_flt_num_out)) AS FLT_NUM,
+          MAX(a.cod_ori) AS COD_ORI,
+          MAX(a.cod_fds) AS COD_FDS,
+          MAX(REPLACE(b.des_nog, ',', '')) AS DES_NOG
+        FROM AWB_MST a
+        JOIN AWB_SHP b ON a.cod_awb_pfx = b.cod_awb_pfx AND a.cod_awb_num = b.cod_awb_num
+        LEFT JOIN AWB_SHP_ARR c ON b.cod_awb_pfx = c.cod_awb_pfx AND b.cod_awb_num = c.cod_awb_num AND b.cod_awb_sfx = c.cod_awb_sfx
+        GROUP BY b.cod_awb_pfx, b.cod_awb_num
+      ) c ON c.cod_awb_pfx = a.COD_AWB_PFX AND c.cod_awb_num = a.COD_AWB_NUM
+      WHERE a.FLG_CRE_NOTE = 'N'
+        AND (a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')
         AND ${stdWhereDate}
         ${rownumClause}
       ORDER BY a.DAT_INV DESC
@@ -153,17 +170,17 @@ async function runSync(trigger = "CRON_WORKER") {
         TO_CHAR(COALESCE(a.DAT_INV, b.INV_DATE), 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z' AS TANGGAL,
         COALESCE(b.AWB_NBR, CASE WHEN a.COD_AWB_PFX IS NOT NULL AND a.COD_AWB_NUM IS NOT NULL THEN a.COD_AWB_PFX || a.COD_AWB_NUM ELSE NULL END) AS SMU,
         COALESCE(a.COD_CAR, b.COD_CAR) AS KDAIRLINE,
-        b.FLT_NBR AS FLIGHT_NUMBER,
+        COALESCE(b.FLT_NBR, c.FLT_NUM) AS FLIGHT_NUMBER,
         COALESCE(b.INL_DOM, a.FLG_DOM_ITL) AS DOM_INT,
         COALESCE(b.IN_OUT, a.FLG_IMP_EXP) AS INC_OUT,
-        b.ORI AS ASAL,
-        b.DES AS TUJUAN,
-        b.NOG AS JENIS_KARGO,
+        COALESCE(b.ORI, c.COD_ORI) AS ASAL,
+        COALESCE(b.DES, c.COD_FDS) AS TUJUAN,
+        COALESCE(b.NOG, c.DES_NOG) AS JENIS_KARGO,
         0 AS TARIF_KARGO,
-        b.PCS AS KOLI,
-        b.CWT AS BERAT,
+        COALESCE(b.PCS, 0) AS KOLI,
+        COALESCE(b.CWT, a.QTY_CHG_WGT, 0) AS BERAT,
         b.VOL AS VOLUME,
-        b.AMT_UNIT AS JML_HARI,
+        COALESCE(b.AMT_UNIT, 0) AS JML_HARI,
         COALESCE(b.JASAGUDANG, 0) + COALESCE(b.CGO_HNDL, 0) AS CARGO_CHG,
         0 AS KADE,
         COALESCE(b.NET_AMT_IDR, a.AMT_NET, 0) AS RAW_NET_AMOUNT_IDR,
@@ -198,10 +215,27 @@ async function runSync(trigger = "CRON_WORKER") {
         COALESCE(b.CIR, 0) AS CARGO_INSPECTION_REPORT_FEE,
         0 AS MATERAI_FEE,
         0 AS PPN_FEE,
+        a.FLG_VOID AS FLG_VOID,
+        a.FLG_EBS AS FLG_EBS,
         'CREDIT_NOTE' AS INVOICE_TYPE
       FROM ACC_BIL_INV a 
-      JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR 
-      WHERE a.FLG_CRE_NOTE = 'Y' AND b.STATUS = 'CN'
+      LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR AND b.STATUS = 'CN'
+      LEFT JOIN (
+        -- Fallback ke activity gudang (VW_ACC_WHS_ACTIVITY: FLT_NUM, COD_ORI, COD_FDS, DES_NOG)
+        SELECT 
+          b.cod_awb_pfx,
+          b.cod_awb_num,
+          NVL(MAX(c.cod_shp_car || c.cod_shp_flt), MAX(b.cod_flt_car_out || b.cod_flt_num_out)) AS FLT_NUM,
+          MAX(a.cod_ori) AS COD_ORI,
+          MAX(a.cod_fds) AS COD_FDS,
+          MAX(REPLACE(b.des_nog, ',', '')) AS DES_NOG
+        FROM AWB_MST a
+        JOIN AWB_SHP b ON a.cod_awb_pfx = b.cod_awb_pfx AND a.cod_awb_num = b.cod_awb_num
+        LEFT JOIN AWB_SHP_ARR c ON b.cod_awb_pfx = c.cod_awb_pfx AND b.cod_awb_num = c.cod_awb_num AND b.cod_awb_sfx = c.cod_awb_sfx
+        GROUP BY b.cod_awb_pfx, b.cod_awb_num
+      ) c ON c.cod_awb_pfx = a.COD_AWB_PFX AND c.cod_awb_num = a.COD_AWB_NUM
+      WHERE a.FLG_CRE_NOTE = 'Y'
+        AND (a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')
         AND ${cnWhereDate}
         ${rownumClause}
       ORDER BY a.DAT_INV DESC
@@ -211,23 +245,49 @@ async function runSync(trigger = "CRON_WORKER") {
 
     console.log(`[Worker] Fetched ${stdRows.length} standard and ${cnRows.length} credit notes from Oracle.`);
 
-    // 4. Map to Prisma models (CN invoices generate 2 rows: Standard + CN)
-    const allRows = [
-      ...stdRows.map((r) => ({ ...r, isCN: false })),
-    ];
+    // 4. Map to Prisma models with strict deduplication
+    const validStdRows = stdRows.filter((r) => r.NO_INVOICE && r.FLG_VOID !== "Y");
+    const validCnRows = cnRows.filter((r) => r.NO_INVOICE && r.FLG_VOID !== "Y");
 
-    // For every CN invoice, add BOTH Standard row and CN row
-    for (const r of cnRows) {
-      allRows.push({ ...r, isCN: false }); // Row 1: Standar asli
-      allRows.push({ ...r, isCN: true });  // Row 2: Credit Note dengan prefix CN & minus
+    const allRows = [];
+    const seenStd = new Set();
+    const seenCn = new Set();
+
+    for (const r of validStdRows) {
+      const invNo = String(r.NO_INVOICE).trim();
+      if (!seenStd.has(invNo)) {
+        seenStd.add(invNo);
+        allRows.push({ ...r, isCN: false });
+      }
+    }
+
+    // For every CN invoice:
+    // Row 1: Standar asli (jika belum ada)
+    // Row 2: Credit Note hanya jika FLG_EBS != 'N'
+    for (const r of validCnRows) {
+      const invNo = String(r.NO_INVOICE).trim();
+      if (!seenStd.has(invNo)) {
+        seenStd.add(invNo);
+        allRows.push({ ...r, isCN: false });
+      }
+      if (r.FLG_EBS !== "N") {
+        const cnNo = invNo.startsWith("CN") ? invNo : `CN${invNo}`;
+        if (!seenCn.has(cnNo)) {
+          seenCn.add(cnNo);
+          allRows.push({ ...r, isCN: true });
+        }
+      }
     }
 
     const prismaData = allRows.map((r) => {
       const isCN = r.isCN;
       const rawNet = Number(r.RAW_NET_AMOUNT_IDR || 0);
       const rawTot = Number(r.RAW_AMOUNT_TOTAL || 0);
+      const rawWeight = Number(r.BERAT || 0);
       const net = isCN ? -Math.abs(rawNet) : Math.abs(rawNet);
       const tot = isCN ? -Math.abs(rawTot) : Math.abs(rawTot);
+      // Requirement: jika data credit note maka WEIGHT/Kg dibuatkan minus (-)
+      const weight = isCN ? -Math.abs(rawWeight) : Math.abs(rawWeight);
       const baseNo = String(r.NO_INVOICE).trim();
       const invoiceNo = isCN ? (baseNo.startsWith("CN") ? baseNo : `CN${baseNo}`) : baseNo;
 
@@ -244,7 +304,7 @@ async function runSync(trigger = "CRON_WORKER") {
         jenis_kargo: r.JENIS_KARGO ? String(r.JENIS_KARGO).trim() : null,
         tarif_kargo: 0,
         koli: Number(r.KOLI || 0),
-        berat: Number(r.BERAT || 0),
+        berat: weight,
         volume: r.VOLUME !== null && r.VOLUME !== undefined ? Number(r.VOLUME) : null,
         jml_hari: Number(r.JML_HARI || 0),
         cargo_chg: Number(r.CARGO_CHG || 0),
@@ -287,13 +347,21 @@ async function runSync(trigger = "CRON_WORKER") {
     });
 
     // 5. Insert using Prisma ORM (createMany with skipDuplicates)
+    const uniquePrismaMap = new Map();
+    for (const item of prismaData) {
+      if (item && item.no_invoice) {
+        uniquePrismaMap.set(item.no_invoice.trim(), item);
+      }
+    }
+    const dedupedPrismaData = Array.from(uniquePrismaMap.values());
+
     const result = await prisma.cargoInvoice.createMany({
-      data: prismaData,
+      data: dedupedPrismaData,
       skipDuplicates: true, // ON CONFLICT DO NOTHING
     });
 
     const inserted = result.count;
-    const skipped = allRows.length - inserted;
+    const skipped = dedupedPrismaData.length - inserted;
     const durationMs = Date.now() - startTime;
 
     console.log(`[Worker] Sync complete in ${durationMs}ms:`);

@@ -220,7 +220,7 @@ export function CronInfoModal({
                 <span className="font-bold text-white text-xs sm:text-sm">1. Date Filter: Standard Invoices</span>
               </div>
               <span className="text-xs text-cyan-300 font-mono font-semibold px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/30">
-                FLG_CRE_NOTE=&apos;N&apos; AND STATUS=&apos;Y&apos;
+                FLG_CRE_NOTE=&apos;N&apos; AND FLG_VOID&lt;&gt;&apos;Y&apos;
               </span>
             </div>
 
@@ -289,7 +289,7 @@ export function CronInfoModal({
                 <span className="font-bold text-white text-xs sm:text-sm">2. Date Filter: Credit Note (CN)</span>
               </div>
               <span className="text-xs text-purple-300 font-mono font-semibold px-2 py-0.5 rounded bg-purple-950/80 border border-purple-500/30">
-                FLG_CRE_NOTE=&apos;Y&apos; AND STATUS=&apos;CN&apos;
+                FLG_CRE_NOTE=&apos;Y&apos; AND FLG_VOID&lt;&gt;&apos;Y&apos;
               </span>
             </div>
 

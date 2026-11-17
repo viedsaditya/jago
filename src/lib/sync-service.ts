@@ -9,9 +9,12 @@ export interface SyncOptions extends OracleFetchOptions {
 }
 
 /**
- * Synchronizes data from Oracle ACC_BIL_INV / INV_NEW_TAB into PostgreSQL cargo_invoices.
- * - Gets Standard Invoices (FLG_CRE_NOTE = 'N' and STATUS = 'Y')
- * - Gets Credit Notes (FLG_CRE_NOTE = 'Y' and STATUS = 'CN') with negative amounts
+ * Synchronizes data from Oracle ACC_BIL_INV (primary via LEFT JOIN INV_NEW_TAB) into PostgreSQL cargo_invoices.
+ * - Excludes VOID invoices: FLG_VOID = 'Y' tidak dimasukan ke database JAGO
+ * - Standard Invoices: FLG_CRE_NOTE = 'N' AND FLG_VOID <> 'Y'
+ * - Credit Notes: FLG_CRE_NOTE = 'Y' AND FLG_VOID <> 'Y'
+ *   - Menghasilkan Row 1: Invoice Standard asli
+ *   - Menghasilkan Row 2: Credit Note (CN) jika FLG_EBS != 'N' (Jika FLG_EBS = 'N' hanya dibuat invoice standard saja)
  * - Inserts into PostgreSQL with ON CONFLICT (no_invoice) DO NOTHING and status = 'N'
  */
 export async function syncOracleToPostgres(options?: SyncOptions): Promise<SyncResult> {

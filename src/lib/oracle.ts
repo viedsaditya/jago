@@ -79,8 +79,11 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
   const whereClauses: string[] = [];
   const binds: Record<string, string | number> = {};
 
+  // Requirement: Jika FLG_VOID = Y maka invoice dan credit note tidak dimasukan ke database JAGO
+  whereClauses.push("(a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')");
+
   if (isCreditNote) {
-    whereClauses.push("a.FLG_CRE_NOTE = 'Y' AND b.STATUS = 'CN'");
+    whereClauses.push("a.FLG_CRE_NOTE = 'Y'");
 
     const sDate = options?.creditNoteStartDate || options?.startDate;
     const eDate = options?.creditNoteEndDate || options?.endDate;
@@ -100,7 +103,7 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
       whereClauses.push("a.DAT_INV < TRUNC(SYSDATE) + 1");
     }
   } else {
-    whereClauses.push("a.FLG_CRE_NOTE = 'N' AND b.STATUS = 'Y'");
+    whereClauses.push("a.FLG_CRE_NOTE = 'N'");
 
     const sDate = options?.standardStartDate || options?.startDate;
     const eDate = options?.standardEndDate || options?.endDate;
@@ -123,25 +126,26 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
 
   const whereString = whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
   const rownumClause = options?.limit ? `AND ROWNUM <= ${Math.floor(options.limit)}` : "";
+  const joinStatusClause = isCreditNote ? "AND b.STATUS = 'CN'" : "AND b.STATUS = 'Y'";
 
-  // Complete 49 field mapping query exactly per user specification
+  // Complete 49 field mapping query with ACC_BIL_INV as primary table (LEFT JOIN INV_NEW_TAB)
   const query = `
     SELECT 
       COALESCE(b.INV_NBR, a.COD_INV) AS NO_INVOICE,
       TO_CHAR(COALESCE(a.DAT_INV, b.INV_DATE), 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z' AS TANGGAL,
       COALESCE(b.AWB_NBR, CASE WHEN a.COD_AWB_PFX IS NOT NULL AND a.COD_AWB_NUM IS NOT NULL THEN a.COD_AWB_PFX || a.COD_AWB_NUM ELSE NULL END) AS SMU,
       COALESCE(a.COD_CAR, b.COD_CAR) AS KDAIRLINE,
-      b.FLT_NBR AS FLIGHT_NUMBER,
+      COALESCE(b.FLT_NBR, c.FLT_NUM) AS FLIGHT_NUMBER,
       COALESCE(b.INL_DOM, a.FLG_DOM_ITL) AS DOM_INT,
       COALESCE(b.IN_OUT, a.FLG_IMP_EXP) AS INC_OUT,
-      b.ORI AS ASAL,
-      b.DES AS TUJUAN,
-      b.NOG AS JENIS_KARGO,
+      COALESCE(b.ORI, c.COD_ORI) AS ASAL,
+      COALESCE(b.DES, c.COD_FDS) AS TUJUAN,
+      COALESCE(b.NOG, c.DES_NOG) AS JENIS_KARGO,
       0 AS TARIF_KARGO,
-      b.PCS AS KOLI,
-      b.CWT AS BERAT,
+      COALESCE(b.PCS, 0) AS KOLI,
+      COALESCE(b.CWT, a.QTY_CHG_WGT, 0) AS BERAT,
       b.VOL AS VOLUME,
-      b.AMT_UNIT AS JML_HARI,
+      COALESCE(b.AMT_UNIT, 0) AS JML_HARI,
       COALESCE(b.JASAGUDANG, 0) + COALESCE(b.CGO_HNDL, 0) AS CARGO_CHG,
       0 AS KADE,
       COALESCE(b.NET_AMT_IDR, a.AMT_NET, 0) AS RAW_NET_AMOUNT_IDR,
@@ -175,9 +179,25 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
       COALESCE(b.FWB_FEE, 0) AS FWB_FEE,
       COALESCE(b.CIR, 0) AS CARGO_INSPECTION_REPORT_FEE,
       0 AS MATERAI_FEE,
-      0 AS PPN_FEE
+      0 AS PPN_FEE,
+      a.FLG_VOID AS FLG_VOID,
+      a.FLG_EBS AS FLG_EBS
     FROM ACC_BIL_INV a 
-    JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR 
+    LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR ${joinStatusClause}
+    LEFT JOIN (
+      -- Fallback ke activity gudang (VW_ACC_WHS_ACTIVITY: FLT_NUM, COD_ORI, COD_FDS, DES_NOG)
+      SELECT 
+        b.cod_awb_pfx,
+        b.cod_awb_num,
+        NVL(MAX(c.cod_shp_car || c.cod_shp_flt), MAX(b.cod_flt_car_out || b.cod_flt_num_out)) AS FLT_NUM,
+        MAX(a.cod_ori) AS COD_ORI,
+        MAX(a.cod_fds) AS COD_FDS,
+        MAX(REPLACE(b.des_nog, ',', '')) AS DES_NOG
+      FROM AWB_MST a
+      JOIN AWB_SHP b ON a.cod_awb_pfx = b.cod_awb_pfx AND a.cod_awb_num = b.cod_awb_num
+      LEFT JOIN AWB_SHP_ARR c ON b.cod_awb_pfx = c.cod_awb_pfx AND b.cod_awb_num = c.cod_awb_num AND b.cod_awb_sfx = c.cod_awb_sfx
+      GROUP BY b.cod_awb_pfx, b.cod_awb_num
+    ) c ON c.cod_awb_pfx = a.COD_AWB_PFX AND c.cod_awb_num = a.COD_AWB_NUM
     ${whereString}
     ${rownumClause}
     ORDER BY a.DAT_INV DESC
@@ -191,6 +211,7 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
 function transformOracleRow(row: any, isCreditNote: boolean): CargoInvoice {
   const rawNet = Number(row.RAW_NET_AMOUNT_IDR ?? 0);
   const rawTotal = Number(row.RAW_AMOUNT_TOTAL ?? 0);
+  const rawWeight = Number(row.BERAT ?? 0);
   const baseInvoiceNo = String(row.NO_INVOICE || "").trim();
 
   // Requirement: jika cn maka tambahkan minus(-) dan tambahkan CN didepan nomor invoice
@@ -200,6 +221,8 @@ function transformOracleRow(row: any, isCreditNote: boolean): CargoInvoice {
 
   const netAmount = isCreditNote ? -Math.abs(rawNet) : Math.abs(rawNet);
   const totalAmount = isCreditNote ? -Math.abs(rawTotal) : Math.abs(rawTotal);
+  // Requirement: jika data credit note maka WEIGHT/Kg dibuatkan minus (-)
+  const weight = isCreditNote ? -Math.abs(rawWeight) : Math.abs(rawWeight);
 
   return {
     no_invoice: invoiceNo,
@@ -214,7 +237,7 @@ function transformOracleRow(row: any, isCreditNote: boolean): CargoInvoice {
     jenis_kargo: row.JENIS_KARGO ? String(row.JENIS_KARGO).trim() : null,
     tarif_kargo: 0,
     koli: Number(row.KOLI ?? 0),
-    berat: Number(row.BERAT ?? 0),
+    berat: weight,
     volume: row.VOLUME !== null && row.VOLUME !== undefined ? Number(row.VOLUME) : null,
     jml_hari: Number(row.JML_HARI ?? 0),
     cargo_chg: Number(row.CARGO_CHG ?? 0),
@@ -257,7 +280,7 @@ function transformOracleRow(row: any, isCreditNote: boolean): CargoInvoice {
 }
 
 /**
- * Fetch Standard Invoices (FLG_CRE_NOTE = 'N' AND STATUS = 'Y')
+ * Fetch Standard Invoices (FLG_CRE_NOTE = 'N' AND FLG_VOID <> 'Y')
  */
 export async function fetchStandardInvoices(options?: OracleFetchOptions): Promise<CargoInvoice[]> {
   const conn = await getOracleConnection();
@@ -265,32 +288,15 @@ export async function fetchStandardInvoices(options?: OracleFetchOptions): Promi
     const { query, binds } = buildOracleQuery(false, options);
     const res = await conn.execute(query, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
     const rows = (res.rows || []) as any[];
-    return rows.map((r) => transformOracleRow(r, false)).filter((inv) => inv.no_invoice);
-  } finally {
-    await conn.close().catch(() => {});
-  }
-}
-
-/**
- * Fetch Credit Note Invoices (FLG_CRE_NOTE = 'Y' AND STATUS = 'CN')
- * Sesuai instruksi: menghasilkan 2 rows data untuk setiap invoice CN:
- * 1) Row Standar (nomor invoice asli, nilai pendapatan positif)
- * 2) Row Credit Note (nomor invoice diawali 'CN', nilai pendapatan bertanda minus (-))
- */
-export async function fetchCreditNoteInvoices(options?: OracleFetchOptions): Promise<CargoInvoice[]> {
-  const conn = await getOracleConnection();
-  try {
-    const { query, binds } = buildOracleQuery(true, options);
-    const res = await conn.execute(query, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
-    const rows = (res.rows || []) as any[];
     const result: CargoInvoice[] = [];
+    const seen = new Set<string>();
 
     for (const r of rows) {
-      if (!r.NO_INVOICE) continue;
-      // Row 1: Invoice Standar asli
+      if (!r.NO_INVOICE || r.FLG_VOID === "Y") continue;
+      const baseNo = String(r.NO_INVOICE).trim();
+      if (seen.has(baseNo)) continue;
+      seen.add(baseNo);
       result.push(transformOracleRow(r, false));
-      // Row 2: Invoice Credit Note dengan prefix 'CN' dan nilai minus
-      result.push(transformOracleRow(r, true));
     }
 
     return result;
@@ -300,7 +306,48 @@ export async function fetchCreditNoteInvoices(options?: OracleFetchOptions): Pro
 }
 
 /**
- * Fetch both Standard & Credit Note invoices combined
+ * Fetch Credit Note Invoices (FLG_CRE_NOTE = 'Y' AND FLG_VOID <> 'Y')
+ * Sesuai instruksi:
+ * 1) Jika FLG_VOID = 'Y', invoice & CN tidak dimasukan ke database JAGO
+ * 2) Row 1: Invoice Standar asli (selalu dibuat)
+ * 3) Row 2: Invoice Credit Note hanya dibuat jika FLG_EBS != 'N' (Jika FLG_EBS = N maka dibuat hanya invoice standard saja tidak dengan credit note)
+ */
+export async function fetchCreditNoteInvoices(options?: OracleFetchOptions): Promise<CargoInvoice[]> {
+  const conn = await getOracleConnection();
+  try {
+    const { query, binds } = buildOracleQuery(true, options);
+    const res = await conn.execute(query, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+    const rows = (res.rows || []) as any[];
+    const result: CargoInvoice[] = [];
+    const seen = new Set<string>();
+
+    for (const r of rows) {
+      if (!r.NO_INVOICE) continue;
+      // Requirement: Jika FLG_VOID = Y maka invoice dan credit note tidak dimasukan ke database JAGO
+      if (r.FLG_VOID === "Y") continue;
+
+      const baseNo = String(r.NO_INVOICE).trim();
+      if (seen.has(baseNo)) continue;
+      seen.add(baseNo);
+
+      // Row 1: Invoice Standar asli (selalu dibuat)
+      result.push(transformOracleRow(r, false));
+
+      // Requirement: Jika FLG_EBS = N maka dibuat hanya invoice standard saja tidak dengan credit note
+      // Row 2: Credit Note hanya dibuat jika FLG_EBS != 'N'
+      if (r.FLG_EBS !== "N") {
+        result.push(transformOracleRow(r, true));
+      }
+    }
+
+    return result;
+  } finally {
+    await conn.close().catch(() => {});
+  }
+}
+
+/**
+ * Fetch both Standard & Credit Note invoices combined with strict deduplication
  */
 export async function fetchAllOracleInvoices(options?: OracleFetchOptions): Promise<{
   standard: CargoInvoice[];
@@ -315,9 +362,22 @@ export async function fetchAllOracleInvoices(options?: OracleFetchOptions): Prom
   const creditNotes = cnCombined.filter((inv) => inv.invoice_type === "CREDIT_NOTE");
   const cnAsStandard = cnCombined.filter((inv) => inv.invoice_type === "STANDARD");
 
+  // Deduplicate by no_invoice
+  const allMap = new Map<string, CargoInvoice>();
+  for (const inv of [...standardOnly, ...cnCombined]) {
+    allMap.set(inv.no_invoice, inv);
+  }
+  const all = Array.from(allMap.values());
+
+  const standardMap = new Map<string, CargoInvoice>();
+  for (const inv of [...standardOnly, ...cnAsStandard]) {
+    standardMap.set(inv.no_invoice, inv);
+  }
+  const standard = Array.from(standardMap.values());
+
   return {
-    standard: [...standardOnly, ...cnAsStandard],
+    standard,
     creditNotes,
-    all: [...standardOnly, ...cnCombined]
+    all
   };
 }

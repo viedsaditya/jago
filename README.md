@@ -12,23 +12,34 @@ Aviation cargo invoicing data pipeline and executive dashboard built with **Next
    - Menggunakan Instant Client Thick Mode (`/opt/oracle/instantclient_23_3`) untuk mendukung Oracle Database 10g/11g.
 
 2. **Dua Jenis Query & Filter Periode Penarikan Data**:
+   - **Aturan Pembatalan (FLG_VOID)**: Jika `FLG_VOID = 'Y'`, maka invoice dan credit note **tidak dimasukan ke database JAGO**. Semua query memfilter `(a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')`.
+   - **Aturan Pembuatan Credit Note (FLG_EBS)**: Jika `FLG_EBS = 'N'`, maka dibuat **hanya invoice standard saja** tidak dengan credit note. Row Credit Note (`CN...`) hanya dibuat jika `FLG_EBS != 'N'`.
+   - **Aturan Pencegahan Duplikasi (Strict Deduplication)**: Tidak boleh ada invoice atau credit note yang double (`PRIMARY KEY (no_invoice)` di PostgreSQL, deduping in-memory di Node.js, dan join condition `b.STATUS = 'Y'` / `b.STATUS = 'CN'`).
+   - **Aturan Fallback Data Gudang (VW_ACC_WHS_ACTIVITY)**: Jika `FLIGHT_NUMBER`, route (`ASAL` / `TUJUAN`), atau `JENIS_KARGO` bernilai NULL pada `INV_NEW_TAB` (tabel `b`), maka data diambil dari activity gudang (`VW_ACC_WHS_ACTIVITY` / tabel inti gudang `AWB_MST`, `AWB_SHP`, `AWB_SHP_ARR`):
+     - `FLIGHT_NUMBER` = `COALESCE(b.FLT_NBR, c.FLT_NUM)`
+     - `ASAL` = `COALESCE(b.ORI, c.COD_ORI)`
+     - `TUJUAN` = `COALESCE(b.DES, c.COD_FDS)`
+     - `JENIS_KARGO` = `COALESCE(b.NOG, c.DES_NOG)`
    - **Invoice Standar (Ditarik Per Hari Ini)**:
      ```sql
      SELECT ... FROM ACC_BIL_INV a 
-     JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR 
-     WHERE a.FLG_CRE_NOTE = 'N' AND b.STATUS = 'Y'
+     LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR AND b.STATUS = 'Y'
+     WHERE a.FLG_CRE_NOTE = 'N'
+       AND (a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')
        AND a.DAT_INV >= TRUNC(SYSDATE) AND a.DAT_INV < TRUNC(SYSDATE) + 1
      ```
    - **Credit Note / CN (Ditarik Satu Bulan Ini Saat Berjalan)**:
      ```sql
      SELECT ... FROM ACC_BIL_INV a 
-     JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR 
-     WHERE a.FLG_CRE_NOTE = 'Y' AND b.STATUS = 'CN'
+     LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR AND b.STATUS = 'CN'
+     WHERE a.FLG_CRE_NOTE = 'Y'
+       AND (a.FLG_VOID IS NULL OR a.FLG_VOID <> 'Y')
        AND a.DAT_INV >= TRUNC(SYSDATE, 'MM') AND a.DAT_INV < TRUNC(SYSDATE) + 1
      ```
-     *Catatan & Aturan 2 Rows Data:* Sesuai instruksi, untuk transaksi Credit Note (`FLG_CRE_NOTE = 'Y' AND b.STATUS = 'CN'`) otomatis menghasilkan **2 rows data**:
-     1. **Row 1 (Invoice Standar Asli)**: `NO_INVOICE` asli (contoh: `I25C144578`), `TOTAL_PENDAPATAN_TANPA_PPN` dan `TOTAL_PENDAPATAN_DENGAN_PPN` bernilai positif (+), `INVOICE_TYPE = 'STANDARD'`.
-     2. **Row 2 (Invoice Credit Note)**: `NO_INVOICE` ditambahkan **CN** di depan (contoh: `CNI25C144578`), `TOTAL_PENDAPATAN_TANPA_PPN` dan `TOTAL_PENDAPATAN_DENGAN_PPN` bertanda minus (-), `INVOICE_TYPE = 'CREDIT_NOTE'`.
+     *Catatan & Aturan Rows Data Transaksi Credit Note (`a.FLG_CRE_NOTE = 'Y'`):*
+     1. **Row 1 (Invoice Standar Asli)**: Selalu dibuat. `NO_INVOICE` asli (contoh: `I25C144578`), `TOTAL_PENDAPATAN_TANPA_PPN`, `TOTAL_PENDAPATAN_DENGAN_PPN`, serta `BERAT/Kg` bernilai positif (+), `INVOICE_TYPE = 'STANDARD'`.
+     2. **Row 2 (Invoice Credit Note)**: **Hanya dibuat jika `a.FLG_EBS != 'N'`**. `NO_INVOICE` ditambahkan **CN** di depan (contoh: `CNI25C144578`), `TOTAL_PENDAPATAN_TANPA_PPN`, `TOTAL_PENDAPATAN_DENGAN_PPN`, serta `BERAT/Kg` bertanda minus (-), `INVOICE_TYPE = 'CREDIT_NOTE'`.
+     *Catatan Data Utama:* Data utama bersumber dari `ACC_BIL_INV`. Jika data tidak ada pada `INV_NEW_TAB`, data tetap ditarik (`LEFT JOIN`), dan nilai berat mengambil fallback `COALESCE(b.CWT, a.QTY_CHG_WGT, 0)`.
 
 3. **Penyimpanan PostgreSQL dengan Prisma ORM**:
    - Model Prisma: `CargoInvoice` (tabel `cargo_invoices` memuat 49 field lengkap sesuai spesifikasi).
@@ -52,12 +63,12 @@ Aviation cargo invoicing data pipeline and executive dashboard built with **Next
 | 2 | `TANGGAL` | `a.DAT_INV` / `b.INV_DATE` | Tanggal Invoice |
 | 3 | `SMU` | `b.AWB_NBR` / `a.COD_AWB_PFX + COD_AWB_NUM` | Nomor Air Waybill (AWB) |
 | 4 | `KDAIRLINE` | `a.COD_CAR` / `b.COD_CAR` | Kode Maskapai Penerbangan |
-| 5 | `FLIGHT_NUMBER` | `b.FLT_NBR` | Nomor Penerbangan |
+| 5 | `FLIGHT_NUMBER` | `b.FLT_NBR` / `c.FLT_NUM` | Nomor Penerbangan (Fallback ke VW_ACC_WHS_ACTIVITY jika NULL) |
 | 6 | `DOM_INT` | `b.INL_DOM` / `a.FLG_DOM_ITL` | Domestik (D) / Internasional (I) |
 | 7 | `INC_OUT` | `b.IN_OUT` / `a.FLG_IMP_EXP` | Inbound (I) / Outbound/Export (O/E) |
-| 8 | `ASAL` | `b.ORI` | Airport Origin |
-| 9 | `TUJUAN` | `b.DES` | Airport Destination |
-| 10 | `JENIS_KARGO` | `b.NOG` | Nature of Goods / Komoditas |
+| 8 | `ASAL` | `b.ORI` / `c.COD_ORI` | Airport Origin (Fallback ke VW_ACC_WHS_ACTIVITY jika NULL) |
+| 9 | `TUJUAN` | `b.DES` / `c.COD_FDS` | Airport Destination (Fallback ke VW_ACC_WHS_ACTIVITY jika NULL) |
+| 10 | `JENIS_KARGO` | `b.NOG` / `c.DES_NOG` | Nature of Goods (Fallback ke VW_ACC_WHS_ACTIVITY jika NULL) |
 | 11 | `TARIF_KARGO` | `'0'` | Default 0 |
 | 12 | `KOLI` | `b.PCS` | Jumlah koli / pieces |
 | 13 | `BERAT` | `b.CWT` | Chargeable weight (kg) |
