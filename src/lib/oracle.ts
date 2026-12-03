@@ -135,12 +135,19 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
       TO_CHAR(COALESCE(a.DAT_INV, b.INV_DATE), 'YYYY-MM-DD"T"HH24:MI:SS') || 'Z' AS TANGGAL,
       COALESCE(b.AWB_NBR, CASE WHEN a.COD_AWB_PFX IS NOT NULL AND a.COD_AWB_NUM IS NOT NULL THEN a.COD_AWB_PFX || a.COD_AWB_NUM ELSE NULL END) AS SMU,
       COALESCE(a.COD_CAR, b.COD_CAR) AS KDAIRLINE,
-      COALESCE(b.FLT_NBR, c.FLT_NUM) AS FLIGHT_NUMBER,
+      COALESCE(
+        b.FLT_NBR, 
+        (SELECT MAX(r.COD_SHP_CAR || r.COD_SHP_FLT) 
+         FROM AWB_SHP_ARR r 
+         WHERE r.COD_AWB_PFX = NVL(a.COD_AWB_PFX, SUBSTR(b.AWB_NBR, 1, 3)) 
+           AND r.COD_AWB_NUM = NVL(a.COD_AWB_NUM, SUBSTR(REPLACE(b.AWB_NBR, '-', ''), 4))),
+        s.COD_FLT_CAR_OUT || s.COD_FLT_NUM_OUT
+      ) AS FLIGHT_NUMBER,
       COALESCE(b.INL_DOM, a.FLG_DOM_ITL) AS DOM_INT,
       COALESCE(b.IN_OUT, a.FLG_IMP_EXP) AS INC_OUT,
-      COALESCE(b.ORI, c.COD_ORI) AS ASAL,
-      COALESCE(b.DES, c.COD_FDS) AS TUJUAN,
-      COALESCE(b.NOG, c.DES_NOG) AS JENIS_KARGO,
+      COALESCE(b.ORI, m.COD_ORI) AS ASAL,
+      COALESCE(b.DES, m.COD_FDS) AS TUJUAN,
+      COALESCE(b.NOG, REPLACE(s.DES_NOG, ',', '')) AS JENIS_KARGO,
       0 AS TARIF_KARGO,
       COALESCE(b.PCS, 0) AS KOLI,
       COALESCE(b.CWT, a.QTY_CHG_WGT, 0) AS BERAT,
@@ -184,20 +191,11 @@ function buildOracleQuery(isCreditNote: boolean, options?: OracleFetchOptions) {
       a.FLG_EBS AS FLG_EBS
     FROM ACC_BIL_INV a 
     LEFT JOIN INV_NEW_TAB b ON a.COD_INV = b.INV_NBR ${joinStatusClause}
-    LEFT JOIN (
-      -- Fallback ke activity gudang (VW_ACC_WHS_ACTIVITY: FLT_NUM, COD_ORI, COD_FDS, DES_NOG)
-      SELECT 
-        b.cod_awb_pfx,
-        b.cod_awb_num,
-        NVL(MAX(c.cod_shp_car || c.cod_shp_flt), MAX(b.cod_flt_car_out || b.cod_flt_num_out)) AS FLT_NUM,
-        MAX(a.cod_ori) AS COD_ORI,
-        MAX(a.cod_fds) AS COD_FDS,
-        MAX(REPLACE(b.des_nog, ',', '')) AS DES_NOG
-      FROM AWB_MST a
-      JOIN AWB_SHP b ON a.cod_awb_pfx = b.cod_awb_pfx AND a.cod_awb_num = b.cod_awb_num
-      LEFT JOIN AWB_SHP_ARR c ON b.cod_awb_pfx = c.cod_awb_pfx AND b.cod_awb_num = c.cod_awb_num AND b.cod_awb_sfx = c.cod_awb_sfx
-      GROUP BY b.cod_awb_pfx, b.cod_awb_num
-    ) c ON c.cod_awb_pfx = a.COD_AWB_PFX AND c.cod_awb_num = a.COD_AWB_NUM
+    LEFT JOIN AWB_MST m ON m.COD_AWB_PFX = NVL(a.COD_AWB_PFX, SUBSTR(b.AWB_NBR, 1, 3)) 
+                       AND m.COD_AWB_NUM = NVL(a.COD_AWB_NUM, SUBSTR(REPLACE(b.AWB_NBR, '-', ''), 4))
+    LEFT JOIN AWB_SHP s ON s.COD_AWB_PFX = NVL(a.COD_AWB_PFX, SUBSTR(b.AWB_NBR, 1, 3)) 
+                       AND s.COD_AWB_NUM = NVL(a.COD_AWB_NUM, SUBSTR(REPLACE(b.AWB_NBR, '-', ''), 4)) 
+                       AND s.COD_AWB_SFX = NVL(a.COD_AWB_SFX, 'P')
     ${whereString}
     ${rownumClause}
     ORDER BY a.DAT_INV DESC

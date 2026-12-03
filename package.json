@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "cron": "node scripts/cron_worker.mjs",
@@ -21,7 +21,7 @@
     "@types/pg": "^8.23.1",
     "dotenv": "^18.0.8",
     "lucide-react": "^1.59.0",
-    "next": "16.4.2",
+    "next": "^16.4.6",
     "node-cron": "^4.6.0",
     "oracledb": "^26.0.0",
     "pg": "^8.23.1",
@@ -34,7 +34,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "^16.4.6",
     "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "typescript": "^5"

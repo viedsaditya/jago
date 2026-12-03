@@ -177,15 +177,20 @@ export async function insertInvoices(invoices: CargoInvoice[]): Promise<{ insert
     invoice_type: inv.invoice_type || "STANDARD",
   }));
 
-  // Prisma createMany with skipDuplicates: true
+  // Prisma createMany with skipDuplicates: true in batches of 500 to prevent parameter limit overflow
   // In PostgreSQL, this generates: INSERT INTO cargo_invoices ... ON CONFLICT (no_invoice) DO NOTHING
-  const result = await prisma.cargoInvoice.createMany({
-    data,
-    skipDuplicates: true,
-  });
+  let insertedCount = 0;
+  const chunkSize = 500;
+  for (let i = 0; i < data.length; i += chunkSize) {
+    const chunk = data.slice(i, i + chunkSize);
+    const result = await prisma.cargoInvoice.createMany({
+      data: chunk,
+      skipDuplicates: true,
+    });
+    insertedCount += result.count;
+  }
 
-  const insertedCount = result.count;
-  const skippedCount = invoices.length - insertedCount;
+  const skippedCount = uniqueInvoices.length - insertedCount;
 
   return {
     insertedCount,

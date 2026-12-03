@@ -36,6 +36,10 @@ export async function syncOracleToPostgres(options?: SyncOptions): Promise<SyncR
     const { standard, creditNotes, all } = await fetchAllOracleInvoices({
       startDate: options?.startDate,
       endDate: options?.endDate,
+      standardStartDate: options?.standardStartDate,
+      standardEndDate: options?.standardEndDate,
+      creditNoteStartDate: options?.creditNoteStartDate,
+      creditNoteEndDate: options?.creditNoteEndDate,
       limit: options?.limit
     });
 
