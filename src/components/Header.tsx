@@ -52,13 +52,13 @@ export function Header({
                 <h1 className="font-extrabold text-base tracking-tight text-white">
                   JAGO
                 </h1>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 uppercase tracking-wider">
+                {/*<span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 uppercase tracking-wider">
                   Cargo Hub
-                </span>
+                </span>*/}
               </div>
-              <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
+              {/*<p className="text-[11px] text-slate-400 font-medium hidden sm:block">
                 CGK Airport Cargo Terminal • Oracle & PostgreSQL Automated Sync
-              </p>
+              </p>*/}
             </div>
           </div>
         </div>
