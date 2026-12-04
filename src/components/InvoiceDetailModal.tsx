@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { CargoInvoice } from "@/types/invoice";
 import { X, Copy, Check, FileText, CheckCircle2, AlertOctagon, Send, Loader2 } from "lucide-react";
 
@@ -8,6 +8,14 @@ interface InvoiceDetailModalProps {
   invoice: CargoInvoice | null;
   onClose: () => void;
   onPostSuccess?: () => void;
+}
+
+interface JagoPostResponseState {
+  success: boolean;
+  message: string;
+  endpoint?: string;
+  httpStatus?: number;
+  response?: unknown;
 }
 
 function formatRupiah(val: number | null | undefined): string {
@@ -59,13 +67,17 @@ interface SectionItem {
 export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceDetailModalProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
-  const [postError, setPostError] = useState<string | null>(null);
+  const [postResult, setPostResult] = useState<JagoPostResponseState | null>(null);
+
+  useEffect(() => {
+    setPostResult(null);
+  }, [invoice?.no_invoice]);
 
   if (!invoice) return null;
 
   const handlePostThisInvoice = async () => {
     setIsPosting(true);
-    setPostError(null);
+    setPostResult(null);
     try {
       const res = await fetch("/api/invoices/post", {
         method: "POST",
@@ -73,15 +85,25 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         body: JSON.stringify({ invoiceNumbers: [invoice.no_invoice], status: "Y" }),
       });
       const data = await res.json();
-      if (data.success) {
-        if (onPostSuccess) onPostSuccess();
-        onClose();
-      } else {
-        setPostError(data.error || "Failed to post invoice.");
+      const firstResult = Array.isArray(data.results) ? data.results[0] : undefined;
+
+      setPostResult({
+        success: Boolean(data.success),
+        message: data.message || data.error || (data.success ? "Berhasil dikirim ke JAGO API" : "Gagal mengirim ke JAGO API"),
+        endpoint: data.endpoint || firstResult?.endpoint,
+        httpStatus: firstResult?.httpStatus,
+        response: firstResult ? firstResult.response ?? firstResult.error : data,
+      });
+
+      if (data.success && onPostSuccess) {
+        onPostSuccess();
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setPostError(msg);
+      setPostResult({
+        success: false,
+        message: `Error: ${msg}`,
+      });
     } finally {
       setIsPosting(false);
     }
@@ -94,6 +116,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
   };
 
   const isCN = invoice.invoice_type === "CREDIT_NOTE";
+  const effectiveStatus = postResult?.success ? "Y" : invoice.status || "N";
 
   const sections: SectionItem[] = [
     {
@@ -105,7 +128,7 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         { title: "House AWB", sqlKey: "HAWB", val: invoice.hawb || "-", copyable: true },
         { title: "Airline", sqlKey: "KDAIRLINE", val: invoice.kdairline || "-" },
         { title: "Flight Number", sqlKey: "FLIGHT_NUMBER", val: invoice.flight_number || "-" },
-        { title: "Posting Status", sqlKey: "STATUS", val: invoice.status === "Y" ? "Y (Posted)" : "N (Pending)", badge: true },
+        { title: "Posting Status", sqlKey: "STATUS", val: effectiveStatus === "Y" ? "Y (Posted)" : "N (Pending)", badge: true },
         { title: "Transaction Type", sqlKey: "INVOICE_TYPE", val: isCN ? "Credit Note (-)" : "Standard (+)", isCN },
       ],
     },
@@ -203,12 +226,12 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
                 </span>
                 <span
                   className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
-                    invoice.status === "Y"
+                    effectiveStatus === "Y"
                       ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
                       : "bg-amber-500/15 text-amber-300 border-amber-500/40"
                   }`}
                 >
-                  Status: {invoice.status || "N"}
+                  Status: {effectiveStatus}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 font-medium">
@@ -263,6 +286,45 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
 
         {/* Scrollable Detail Body */}
         <div className="p-6 overflow-y-auto custom-scrollbar space-y-5 text-xs">
+          {/* JAGO AP2 API Response Box */}
+          {postResult && (
+            <div
+              className={`p-4 rounded-xl border space-y-2 ${
+                postResult.success
+                  ? "bg-emerald-950/50 border-emerald-500/40 text-emerald-200"
+                  : "bg-rose-950/50 border-rose-500/40 text-rose-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold">
+                  {postResult.success ? (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertOctagon className="h-4 w-4 text-rose-400 shrink-0" />
+                  )}
+                  <span>{postResult.message}</span>
+                </div>
+                {postResult.httpStatus !== undefined && (
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-950/80 border border-slate-700 text-slate-200 shrink-0">
+                    HTTP {postResult.httpStatus || "ERR"}
+                  </span>
+                )}
+              </div>
+              {postResult.endpoint && (
+                <div className="font-mono text-[11px] text-slate-300">
+                  Endpoint: <span className="text-cyan-300">{postResult.endpoint}</span>
+                </div>
+              )}
+              {postResult.response !== undefined && (
+                <pre className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap break-all">
+                  {typeof postResult.response === "string"
+                    ? postResult.response
+                    : JSON.stringify(postResult.response, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+
           {sections.map((sec, secIdx) => (
             <div key={secIdx} className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/40">
               <div className="px-4 py-2.5 border-b border-slate-800 bg-slate-900/90 font-bold text-slate-200 text-xs sm:text-sm">
@@ -327,34 +389,33 @@ export function InvoiceDetailModal({ invoice, onClose, onPostSuccess }: InvoiceD
         <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shrink-0">
           <div className="flex items-center gap-2">
             <span className="text-slate-300 text-xs font-medium">
-              49 Column Mapping: Oracle ACC_BIL_INV / INV_NEW_TAB → PostgreSQL cargo_invoices
+              49 Column Mapping: Oracle ACC_BIL_INV / INV_NEW_TAB → JAGO API (/api/invo_dtl_v2)
             </span>
-            {postError && (
-              <span className="text-rose-400 font-medium">({postError})</span>
-            )}
           </div>
           <div className="flex items-center gap-2 self-end sm:self-center">
-            {invoice.status === "N" && (
-              <button
-                type="button"
-                onClick={handlePostThisInvoice}
-                disabled={isPosting}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-emerald-400/40"
-                title="Post this invoice (status N becomes Y)"
-              >
-                {isPosting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Posting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-3.5 w-3.5" />
-                    <span>Post Invoice (Update to Status Y)</span>
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handlePostThisInvoice}
+              disabled={isPosting}
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition-all cursor-pointer border border-emerald-400/40"
+              title="Kirim data invoice ini ke JAGO AP2 API dan ubah status menjadi Y"
+            >
+              {isPosting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Sending to JAGO API...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="h-3.5 w-3.5" />
+                  <span>
+                    {effectiveStatus === "Y"
+                      ? "Re-send to JAGO API"
+                      : "Post to JAGO API (Status Y)"}
+                  </span>
+                </>
+              )}
+            </button>
             <button
               onClick={onClose}
               className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition-all cursor-pointer"

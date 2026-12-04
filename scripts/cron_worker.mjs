@@ -18,7 +18,7 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 console.log("====================================================");
-console.log("   SIGO-KEDUA: AUTOMATED ORACLE -> POSTGRES WORKER  ");
+console.log("      JAGO: AUTOMATED ORACLE -> POSTGRES WORKER     ");
 console.log("                (POWERED BY PRISMA ORM)             ");
 console.log("====================================================");
 

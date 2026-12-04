@@ -12,8 +12,8 @@ const testList = [
   { db: "postgres", user: "postgres", pass: "postgres123" },
   { db: "postgres", user: "postgres", pass: "cgk3" },
   { db: "postgres", user: "postgres", pass: "cosdbcgk" },
-  { db: "postgres", user: "postgres", pass: "sigo" },
-  { db: "postgres", user: "postgres", pass: "sigo123" },
+  { db: "postgres", user: "postgres", pass: "jago" },
+  { db: "postgres", user: "postgres", pass: "jago123" },
 ];
 
 async function run() {

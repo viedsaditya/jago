@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { CargoInvoice } from "@/types/invoice";
 import {
   Search,
@@ -115,9 +115,19 @@ export function InvoiceTable({
 
   // Posting State & Feedback
   const [isPosting, setIsPosting] = useState(false);
+  const [showResponseDetails, setShowResponseDetails] = useState(true);
   const [postNotification, setPostNotification] = useState<{
     type: "success" | "error";
     text: string;
+    endpoint?: string;
+    results?: Array<{
+      no_invoice: string;
+      success: boolean;
+      httpStatus: number;
+      endpoint: string;
+      response: unknown;
+      error?: string;
+    }>;
   } | null>(null);
 
   // Split search keywords by comma for UI count badge
@@ -188,13 +198,14 @@ export function InvoiceTable({
     .filter((inv) => selectedIds.has(inv.no_invoice))
     .reduce((acc, inv) => acc + (inv.total_pendapatan_tanpa_ppn || 0), 0);
 
-  // POST multiple selected invoices (change status N -> Y)
+  // POST multiple selected invoices to JAGO AP2 API (and change status N -> Y on success)
   const handlePostSelected = async () => {
     const arr = Array.from(selectedIds);
     if (arr.length === 0) return;
 
     setIsPosting(true);
     setPostNotification(null);
+    setShowResponseDetails(true);
     try {
       const res = await fetch("/api/invoices/post", {
         method: "POST",
@@ -205,15 +216,20 @@ export function InvoiceTable({
       if (data.success) {
         setPostNotification({
           type: "success",
-          text: `Successfully posted ${data.updatedCount} invoices! Status updated to 'Y'.`,
+          text: data.message || `Successfully posted ${data.updatedCount} invoices to JAGO API!`,
+          endpoint: data.endpoint,
+          results: data.results,
         });
         setSelectedIds(new Set());
         if (onRefresh) onRefresh();
       } else {
         setPostNotification({
           type: "error",
-          text: data.error || "Failed to post invoices.",
+          text: data.error || data.message || "Failed to post invoices to JAGO API.",
+          endpoint: data.endpoint,
+          results: data.results,
         });
+        if (data.updatedCount > 0 && onRefresh) onRefresh();
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -223,16 +239,14 @@ export function InvoiceTable({
       });
     } finally {
       setIsPosting(false);
-      setTimeout(() => {
-        setPostNotification((prev) => (prev?.type === "success" ? null : prev));
-      }, 5000);
     }
   };
 
-  // POST single invoice (change status N -> Y)
+  // POST single invoice to JAGO AP2 API (and change status N -> Y on success)
   const handlePostSingle = async (noInvoice: string) => {
     setIsPosting(true);
     setPostNotification(null);
+    setShowResponseDetails(true);
     try {
       const res = await fetch("/api/invoices/post", {
         method: "POST",
@@ -243,13 +257,17 @@ export function InvoiceTable({
       if (data.success) {
         setPostNotification({
           type: "success",
-          text: `Invoice ${noInvoice} successfully posted (status updated to 'Y')!`,
+          text: data.message || `Invoice ${noInvoice} berhasil dikirim ke JAGO API (status 'Y')!`,
+          endpoint: data.endpoint,
+          results: data.results,
         });
         if (onRefresh) onRefresh();
       } else {
         setPostNotification({
           type: "error",
-          text: data.error || "Failed to post invoice.",
+          text: data.error || data.message || "Failed to post invoice to JAGO API.",
+          endpoint: data.endpoint,
+          results: data.results,
         });
       }
     } catch (err: unknown) {
@@ -260,9 +278,6 @@ export function InvoiceTable({
       });
     } finally {
       setIsPosting(false);
-      setTimeout(() => {
-        setPostNotification((prev) => (prev?.type === "success" ? null : prev));
-      }, 5000);
     }
   };
 
@@ -296,15 +311,28 @@ export function InvoiceTable({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onFilterChange({
-      search,
-      status,
-      invoiceType,
-      date: selectedDate || undefined,
-      startDate: selectedDate || undefined,
-      endDate: selectedDate || undefined,
-    });
   };
+
+  // Auto-search as the user types (debounced 250ms)
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      onFilterChange({
+        search,
+        status,
+        invoiceType,
+        date: selectedDate || undefined,
+        startDate: selectedDate || undefined,
+        endDate: selectedDate || undefined,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   const handleDateSelect = (newDate: string) => {
     setSelectedDate(newDate);
@@ -395,67 +423,96 @@ export function InvoiceTable({
         )}
       </div>
 
-      {/* Toast / Notification Banner for Posting */}
+      {/* Toast / Notification Banner for Posting with JAGO API Response */}
       {postNotification && (
         <div
-          className={`shrink-0 px-4 py-2 border-b text-xs sm:text-sm font-semibold flex items-center justify-between transition-all ${
+          className={`shrink-0 px-4 py-2.5 border-b text-xs transition-all space-y-2 ${
             postNotification.type === "success"
               ? "bg-emerald-950/90 text-emerald-200 border-emerald-500/40"
               : "bg-rose-950/90 text-rose-200 border-rose-500/40"
           }`}
         >
-          <div className="flex items-center gap-2">
-            {postNotification.type === "success" ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-            )}
-            <span>{postNotification.text}</span>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0 font-semibold">
+              {postNotification.type === "success" ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+              )}
+              <span className="truncate">{postNotification.text}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {postNotification.results && postNotification.results.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowResponseDetails((v) => !v)}
+                  className="text-slate-200 hover:text-white text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-900/70 border border-slate-700 hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  {showResponseDetails ? "Hide Response" : "Show Response"}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPostNotification(null)}
+                className="text-slate-400 hover:text-white text-xs font-semibold px-2 py-0.5 rounded hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setPostNotification(null)}
-            className="text-slate-400 hover:text-white text-xs font-semibold px-2 py-0.5 rounded hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Close
-          </button>
+
+          {showResponseDetails && postNotification.results && postNotification.results.length > 0 && (
+            <div className="rounded-lg bg-slate-950/90 border border-slate-800 p-2.5 max-h-44 overflow-auto custom-scrollbar space-y-1.5 font-mono text-[11px]">
+              {postNotification.endpoint && (
+                <div className="text-slate-400">
+                  Endpoint: <span className="text-cyan-300">{postNotification.endpoint}</span>
+                </div>
+              )}
+              {postNotification.results.map((item, idx) => (
+                <div
+                  key={`${item.no_invoice}-${idx}`}
+                  className="p-2 rounded bg-slate-900/80 border border-slate-800/80 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-white">{item.no_invoice}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        item.success
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                      }`}
+                    >
+                      HTTP {item.httpStatus || "ERR"} • {item.success ? "SUCCESS" : "FAILED"}
+                    </span>
+                  </div>
+                  <pre className="text-slate-300 whitespace-pre-wrap break-all">
+                    {item.response !== null && item.response !== undefined
+                      ? typeof item.response === "string"
+                        ? item.response
+                        : JSON.stringify(item.response, null, 2)
+                      : item.error || "No response body"}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* Focused Toolbar: Search & Date Filter */}
       <div className="shrink-0 px-4 py-2.5 border-b border-slate-800 bg-slate-900/60 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        {/* Search Input supporting comma delimiters */}
+        {/* Search Input supporting comma delimiters (auto-searches on typing) */}
         <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-xl">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search Invoice No, SMU, Flight (comma-separated)..."
+            placeholder="Ketik Invoice No, SMU, Flight (pisahkan koma untuk banyak data)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-24 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-medium h-10"
+            className="w-full pl-10 pr-20 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-medium h-10"
           />
 
-          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  onFilterChange({
-                    search: "",
-                    status,
-                    invoiceType,
-                    date: selectedDate || undefined,
-                    startDate: selectedDate || undefined,
-                    endDate: selectedDate || undefined,
-                  });
-                }}
-                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer mr-0.5"
-                title="Clear search keywords"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
             {searchKeywords.length > 1 && (
               <span
                 className="hidden md:inline-flex items-center text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-950 border border-blue-500/50 text-blue-300"
@@ -464,12 +521,16 @@ export function InvoiceTable({
                 {searchKeywords.length} items
               </span>
             )}
-            <button
-              type="submit"
-              className="px-3 h-7 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all cursor-pointer shadow-sm flex items-center justify-center"
-            >
-              Search
-            </button>
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Clear search keywords"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </form>
 

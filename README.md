@@ -1,4 +1,4 @@
-# SIGO 2.0 - Cargo Invoice Data Ingestion & Sync Hub
+# JAGO - Cargo Invoice Data Ingestion & Sync Hub
 
 Aviation cargo invoicing data pipeline and executive dashboard built with **Next.js (App Router)**, **TypeScript**, **Oracle Database (node-oracledb Thick Mode)**, and **PostgreSQL**.
 
@@ -43,7 +43,7 @@ Aviation cargo invoicing data pipeline and executive dashboard built with **Next
 
 3. **Penyimpanan PostgreSQL dengan Prisma ORM**:
    - Model Prisma: `CargoInvoice` (tabel `cargo_invoices` memuat 49 field lengkap sesuai spesifikasi).
-   - Skema Prisma: [prisma/schema.prisma](file:///Users/davidadityawinarto/Downloads/04%20Archieves/NextJS/latihan/sigo-kedua/prisma/schema.prisma) & [prisma.config.ts](file:///Users/davidadityawinarto/Downloads/04%20Archieves/NextJS/latihan/sigo-kedua/prisma.config.ts).
+   - Skema Prisma: [prisma/schema.prisma](prisma/schema.prisma) & [prisma.config.ts](prisma.config.ts).
    - Driver Adapter: `@prisma/adapter-pg` untuk performa tinggi dan koneksi langsung ke PostgreSQL.
    - Nilai default kolom `status` adalah `'N'`.
    - Logika: `prisma.cargoInvoice.createMany({ data, skipDuplicates: true })` (di PostgreSQL secara otomatis menghasilkan `ON CONFLICT (no_invoice) DO NOTHING` - jika nomor invoice sudah ada, otomatis dilewati; jika belum ada, otomatis diinsert dengan status `N`).
@@ -160,4 +160,4 @@ npm run cron
 ```bash
 curl -X POST http://localhost:3000/api/cron/sync
 ```
-# sigo
+# jago
