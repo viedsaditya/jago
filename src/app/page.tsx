@@ -1,16 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Header } from "@/components/Header";
+import { useRouter } from "next/navigation";
+import { Header, HeaderUser } from "@/components/Header";
 import { MetricCards } from "@/components/MetricCards";
 import { InvoiceTable } from "@/components/InvoiceTable";
 import { InvoiceDetailModal } from "@/components/InvoiceDetailModal";
 import { SyncModal } from "@/components/SyncModal";
 import { CronInfoModal } from "@/components/CronInfoModal";
+import { UserManagementModal } from "@/components/UserManagementModal";
 import { CargoInvoice, CronStats } from "@/types/invoice";
 import { Database, Activity, Clock } from "lucide-react";
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<HeaderUser | null>(null);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   // Invoices & Pagination State
   const [invoices, setInvoices] = useState<CargoInvoice[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,6 +59,31 @@ export default function DashboardPage() {
     startDate?: string;
     endDate?: string;
   }>({});
+
+  // 0. Fetch current logged-in user
+  const fetchCurrentUser = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me");
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        setCurrentUser(data.user);
+      } else {
+        router.replace("/login");
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }, [router]);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setCurrentUser(null);
+      router.replace("/login");
+      router.refresh();
+    }
+  };
 
   // 1. Fetch Health Status
   const fetchHealth = useCallback(async () => {
@@ -108,6 +138,7 @@ export default function DashboardPage() {
   );
 
   useEffect(() => {
+    fetchCurrentUser();
     fetchHealth();
     fetchInvoices(1);
 
@@ -117,7 +148,7 @@ export default function DashboardPage() {
     }, 30000);
 
     return () => clearInterval(timer);
-  }, [fetchHealth, fetchInvoices]);
+  }, [fetchCurrentUser, fetchHealth, fetchInvoices]);
 
   const handleFilterChange = (filters: typeof activeFilters) => {
     setActiveFilters((prev) => ({ ...prev, ...filters }));
@@ -185,6 +216,7 @@ export default function DashboardPage() {
         oracleStatus={oracleStatus}
         postgresStatus={postgresStatus}
         cronStats={cronStats}
+        currentUser={currentUser}
         isSyncing={isSyncing}
         isExporting={isExporting}
         exportLabel={exportLabel}
@@ -193,6 +225,8 @@ export default function DashboardPage() {
         onExportExcel={() => handleExportExcel()}
         onRefresh={refreshAll}
         onOpenCronModal={() => setIsCronModalOpen(true)}
+        onOpenUsersModal={() => setIsUsersModalOpen(true)}
+        onLogout={handleLogout}
       />
 
       {/* Main Content: fills remaining viewport height */}
@@ -325,6 +359,12 @@ export default function DashboardPage() {
         onClose={() => setIsCronModalOpen(false)}
         cronStats={cronStats}
         onConfigUpdated={refreshAll}
+      />
+
+      <UserManagementModal
+        isOpen={isUsersModalOpen}
+        onClose={() => setIsUsersModalOpen(false)}
+        currentUserId={currentUser?.id}
       />
     </div>
   );
